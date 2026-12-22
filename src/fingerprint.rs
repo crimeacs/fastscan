@@ -125,7 +125,7 @@ fn haar(image: &mut [f32], scratch: &mut [f32], rows: usize, cols: usize) {
 fn median(values: &mut [f32]) -> f64 {
     let mid = values.len() / 2;
     let (below, &mut upper, _) = values.select_nth_unstable_by(mid, f32::total_cmp);
-    if below.len() == mid && values.len() % 2 == 0 {
+    if below.len() == mid && values.len().is_multiple_of(2) {
         let lower = values[..mid].iter().copied().fold(f32::NEG_INFINITY, f32::max);
         (lower as f64 + upper as f64) / 2.0
     } else {

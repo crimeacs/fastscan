@@ -2,6 +2,14 @@
 name = "fastscan"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
+description = "Finds every pair of similar fingerprints in long recordings: earthquakes, whale song and other repeating signals"
+license = "Apache-2.0"
+repository = "https://github.com/crimeacs/fastscan"
+keywords = ["similarity", "join", "minhash", "seismology", "bioacoustics"]
+categories = ["science", "algorithms", "command-line-utilities"]
+exclude = ["eval", "bench", ".github"]
+publish = false
 
 [profile.release]
 opt-level = 3

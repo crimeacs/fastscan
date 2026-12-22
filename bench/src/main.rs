@@ -56,6 +56,19 @@ fn main() {
                 std::fs::write(path, v.iter().flat_map(|t| [t.0, t.1, t.2]).flat_map(u32::to_le_bytes).collect::<Vec<u8>>()).unwrap();
             }
         }
+        "truth" => {
+            // truth FILE LEAST THREADS OUT: all pairs, and which are isolated (no other within two rows on both sides)
+            let data = std::fs::read(&a[2]).unwrap();
+            let mut v: Vec<_> = exact::pairs(&data, n(3) as u32, 5, n(4), 1).0.into_iter().flatten().collect(); v.sort_unstable();
+            let near = |i: u32, j: u32| (-2..=2).any(|x| (-2..=2).any(|y| (x, y) != (0, 0) && {
+                let (i, j) = (i.wrapping_add_signed(x), j.wrapping_add_signed(y));
+                v.binary_search_by(|t| (t.0, t.1).cmp(&(i, j))).is_ok()
+            }));
+            let alone: Vec<u8> = v.iter().map(|t| !near(t.0, t.1) as u8).collect();
+            println!("{}: {} pairs, {} isolated", a[5], v.len(), alone.iter().filter(|&&a| a == 1).count());
+            std::fs::write(format!("{}.alone", a[5]), alone).unwrap();
+            std::fs::write(format!("{}.truth", a[5]), v.iter().flat_map(|t| [t.0, t.1, t.2]).flat_map(u32::to_le_bytes).collect::<Vec<u8>>()).unwrap();
+        }
         "join" => {
             // join FILE TRUTH LEAST THREADS REPS TABLES,HASHES,VOTES...
             let data = std::fs::read(&a[2]).unwrap(); let least = n(4) as u32;

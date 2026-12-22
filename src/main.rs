@@ -44,7 +44,7 @@ fn main() {
         }
         (Some("pairs"), 7) => {
             let data = std::fs::read(&args[2]).expect("input");
-            assert!(data.len() % 256 == 0, "size is not a whole number of 2,048-bit fingerprints");
+            assert!(data.len().is_multiple_of(256), "size is not a whole number of 2,048-bit fingerprints");
             let count = data.len() / 256;
             let read = start.elapsed().as_secs_f64();
             let mut found = join::join(&data, whole(4) as u32, whole(5) as u32, whole(6));
@@ -64,7 +64,7 @@ fn main() {
                 bits: whole(4), tables: whole(5), hashes: whole(6), votes: whole(7) as u8,
                 near: whole(8) as u32, seed: whole(9) as u32, threads: whole(10),
             };
-            assert!(p.bits % 8 == 0 && data.len() % (p.bits / 8) == 0, "size is not a whole number of fingerprints");
+            assert!(p.bits.is_multiple_of(8) && data.len().is_multiple_of(p.bits / 8), "size is not a whole number of fingerprints");
             let count = data.len() / (p.bits / 8);
             let read = start.elapsed().as_secs_f64();
             let keys = search::keys(&data, &p);

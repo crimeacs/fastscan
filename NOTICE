@@ -1,0 +1,7 @@
+fastscan
+Copyright 2026 Artemii Novoselov
+
+The fingerprinting and the `search` command reimplement FAST
+(https://github.com/stanford-futuredata/FAST), Apache License 2.0, by Clara Yoon,
+Karianne Bergen, Kexin Rong, Hashem Elezabi, Philip Levis, Peter Bailis,
+Gregory Beroza and others. No FAST source file is included.

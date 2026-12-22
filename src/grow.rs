@@ -123,7 +123,7 @@ impl Job<'_> {
         let first = self.start as u64 + self.rule.near as u64;
         let mut found = 0;
         for &(tile, mut left) in tiles {
-            let (row, column) = ((tile - 1 >> self.across) * 8, (tile - 1 & ((1 << self.across) - 1)) * 8);
+            let (row, column) = (((tile - 1) >> self.across) * 8, ((tile - 1) & ((1 << self.across) - 1)) * 8);
             // Always tries four pairs. Tiles with more are rare.
             while left != 0 {
                 for _ in 0..4 {
@@ -160,7 +160,7 @@ impl Job<'_> {
         }
         all.truncate(size);
         const NEAR: u32 = 6;
-        let place = |tile: u32| ((tile - 1 & ((1 << self.across) - 1)) >> NEAR) as usize;
+        let place = |tile: u32| (((tile - 1) & ((1 << self.across) - 1)) >> NEAR) as usize;
         let mut ends = vec![0; (self.rows.len() >> 3 >> NEAR) + 1];
         all.iter().for_each(|&(tile, _)| ends[place(tile)] += 1);
         starts(&mut ends);

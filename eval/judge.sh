@@ -1,7 +1,8 @@
 #!/bin/bash
 # judge.sh CANDIDATE_REPO [ROUNDS] : builds the candidate with the trusted harness and prints its score,
 # billions of CPU cycles over all threads for 673,148 fingerprints. Lower is better. Cycles repeat
-# within 1% on a busy machine, where time varies by 15%. One evaluation runs at a time.
+# within a few percent on a busy machine, where time varies by 15%. One evaluation runs at a time.
+# Run data.sh once first.
 set -euo pipefail
 home=$(cd "$(dirname "$0")/.." && pwd); data=$HOME/.cache/fastscan; cand=$(cd "$1" && pwd); rounds=${2:-2}
 work=$(mktemp -d "$data/eval.XXXXXX"); trap 'rm -rf "$work"' EXIT

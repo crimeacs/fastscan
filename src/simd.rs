@@ -316,7 +316,7 @@ mod tests {
         let mut x = 3u64;
         let mut random = || { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (x >> 33) as usize };
         for round in 0..300 {
-            let (a, b): ([u8; 256], [u8; 256]) = (std::array::from_fn(|_| random() as u8 | (round == 0) as u8 * 255), std::array::from_fn(|_| random() as u8 | (round < 2) as u8 * 255));
+            let (a, b): ([u8; 256], [u8; 256]) = (std::array::from_fn(|_| random() as u8 | ((round == 0) as u8 * 255)), std::array::from_fn(|_| random() as u8 | ((round < 2) as u8 * 255)));
             assert_eq!(shared(&a, &b), a.iter().zip(&b).map(|(a, b)| (a & b).count_ones()).sum::<u32>());
 
             let sum: [u8; 256] = std::array::from_fn(|k| a[k] ^ b[k]);
@@ -329,7 +329,7 @@ mod tests {
             let want: Vec<_> = (0..size.min(8)).filter(|&k| own.iter().zip(&others[k]).map(|(a, b)| (a ^ b).count_ones()).sum::<u32>() <= most).map(|k| [9, 70 + k as u32]).collect();
             assert_eq!(kept[..count], want);
 
-            let ranks: [[u8; 64]; 5] = std::array::from_fn(|_| std::array::from_fn(|_| (random() % 32 >> (random() % 4)) as u8));
+            let ranks: [[u8; 64]; 5] = std::array::from_fn(|_| std::array::from_fn(|_| ((random() % 32) >> (random() % 4)) as u8));
             let mut got = [0; 64];
             let mask = buckets(ranks.each_ref(), &mut got);
             for k in 0..64 {

@@ -1,63 +1,108 @@
 # fastscan
 
-FAST's fingerprinting and similarity search in dependency-free Rust. `unsafe` is limited to the NEON kernels in
-`src/simd.rs`, which have portable twins.
+**Finds every pair of similar moments in a long recording, in a fraction of a second.**
 
-    cargo test --release
-    cargo run --release -- pairs IN.fp OUT_PREFIX LEAST NEAR THREADS
-    cargo run --release -- search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]
-    cargo run --release -- fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS
+Small earthquakes on the same fault look alike. So do the notes of a whale's song. If you compare every moment of a
+recording with every other moment, the repeats stand out, and you need no examples to look for. The trouble is the
+number of comparisons: one day of sound has billions.
 
-Both searches write the format that `postprocessing/parse_results.py` reads.
+fastscan turns each moment into a fingerprint of 2,048 bits and finds the similar pairs without comparing them all.
+On an M1 Pro laptop:
 
-`pairs` is the fast one. It finds pairs of 2,048-bit fingerprints, at least NEAR apart, that share at least LEAST
-set bits, and writes that number as the similarity. Every pair is exact, and about 99% are found or more.
+| Recording | Fingerprints | Pairs to consider | Similar pairs | Time | Found |
+|---|---:|---:|---:|---:|---:|
+| Earthquakes, 1 channel | 75 thousand | 2.8 billion | 293 thousand | 0.05 s | 99.4% |
+| Earthquakes, 9 channels as one | 673 thousand | 227 billion | 2.4 million | 0.3 s | 99.7% |
+| Blue whale song, 1 day | 86 thousand | 3.7 billion | 2.2 million | 0.2 s | 99.99% |
 
-- Keep fingerprints in time order. It follows matches along time, and found only 93% on shuffled rows.
-- Isolated matches, without another one beside them, are missed more often: 1 to 3%.
-- Thousands of nearly equal fingerprints in a row, as from a dead sensor, all match each other: 10,000 of them
-  give 50 million pairs.
+Every pair it returns is checked bit by bit, so none is wrong. "Found" is the share of all similar pairs, counted by
+comparing everything with everything. Times are for the search alone, with 8 threads, once the fingerprints are in memory.
 
-`search` is FAST's own method, with votes. Use a different SEED for each channel.
+It is written in Rust with no dependencies, and is a fast relative of Stanford's
+[FAST](https://github.com/stanford-futuredata/FAST) earthquake detector, whose file format it writes.
 
-With LEAST, every candidate is compared exactly: only pairs sharing at least LEAST set bits are written, and
-that number replaces the votes. 80 tables, 3 hashes and 2 votes found 99% of pairs with Jaccard >= 0.4 at 75,000
-fingerprints. Use 200, 4 and 2 at 670,000.
+## Try it
 
-## What makes `pairs` faster
-- Tables join five short min-hash ranks, and hold only rows whose ranks are small, which agree far more often.
-- All rows go through the first tables. Only those that met a similar row there go through the others.
-- Bucket mates are compared by 512-bit XOR folds first.
-- Similar windows come in chains, so each match found leads to its neighbours in time.
+You need [Rust](https://rustup.rs) 1.88 or newer. This searches 21 hours of ground motion recorded near the 1999
+Hector Mine earthquake in California:
 
-## What makes `search` faster
-- The Haar transform runs once. The original repeats it for the MAD pass.
-- Each spectrogram column is resized once, not once per overlapping window.
-- Hashing stores each bit's rank in a permutation, cut off at 255, so a min-hash or max-hash is a minimum of
-  bytes. Rows are batched so that the tables stay in L1. The rare lane that reaches 255 is resolved exactly.
-- Keys of up to four hashes are 32 bits. Each table is grouped by two counting sorts that stay in L1 and one
-  insertion pass, without data-dependent branches for run lengths.
-- Votes are counted in bytes. Each query uses a new base value, so the counters are rarely cleared.
-- Exact comparison first uses 1,024-bit XOR-folded sketches, whose distance never exceeds the real one.
+```sh
+git clone https://github.com/crimeacs/fastscan && cd fastscan
+cargo build --release
+curl -LO https://raw.githubusercontent.com/stanford-futuredata/FAST/master/data/waveformsCDY/Deci5.Pick.19991015130000.CI.CDY.EHZ.sac
+target/release/fastscan fingerprint Deci5.Pick.19991015130000.CI.CDY.EHZ.sac cdy.fp 20 0 10 6 0.2 32 5 200 32 8
+target/release/fastscan pairs cdy.fp cdy-pairs 115 5 8
+```
 
-## Speed target
-`join::join` finds at least 99% of the pairs that share 115 or more bits. `eval/judge.sh .` scores it on 673,148
-real fingerprints, against complete ground truth computed separately on the GPU. Data and the reference build live
-in `~/.cache/fastscan`.
+## Commands
 
-## Measuring
-`bench/` is a separate crate (macOS on Apple silicon only; it uses `unsafe`). It reads real cycle and
-instruction counts through `proc_pid_rusage`, without root.
+**`fastscan pairs IN.fp OUT_PREFIX LEAST NEAR THREADS`** finds the pairs.
 
-    cd bench
-    cargo run --release -- calibrate                                    # checks the counter
-    cargo run --release -- phases IN.fp TABLES HASHES THREADS REPS      # cycles per phase
-    cargo run --release -- kernels IN.fp                                # inner loops with data in L1
-    cargo run --release -- exact IN.fp LEAST THREADS REPS TRUTH         # every pair sharing >= LEAST bits
-    cargo run --release -- join IN.fp TRUTH LEAST THREADS REPS T,K,V... # time and recall, pairs verified
+- `IN.fp` is a plain file of fingerprints, 256 bytes each, in the order they were recorded. They can come from anywhere.
+- `LEAST` is how many set bits two fingerprints must share. If each has *k* set bits, a
+  [Jaccard similarity](https://en.wikipedia.org/wiki/Jaccard_index) of *J* means sharing 2*kJ* / (1 + *J*). For 200 set
+  bits and 0.4 that is 115.
+- `NEAR` skips pairs closer than this many fingerprints, because neighbours overlap and always match.
+- The output is what FAST's `parse_results.py` reads: little-endian 32-bit numbers, as one record per fingerprint with
+  its number, twice the number of its partners, and for each partner its number and the shared bits.
 
-With 200 bits set, Jaccard >= 0.4 is LEAST 115, and >= 0.3 is LEAST 93.
+**`fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS`** makes fingerprints
+the way FAST does, from a gap-free SAC file. `KEEP` is the number of set bits. For `pairs`, `ROWS` times `LENGTH` must
+be 1,024.
 
-## Not supported
-Traces with gaps, miniSEED, timestamp files, sampled MAD (`mad_sampling_rate` < 1), partitions,
-`--noise_freq`, `--filter_file`, and lengths that aren't powers of two. MAD covers the whole trace.
+**`fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]`** is FAST's own method, which
+counts votes from hash tables. It takes fingerprints of any size. Use it if yours are not in time order.
+
+From Rust, call `fastscan::join::join(&bytes, least, near, threads)`. It returns `(i, j, shared bits)`.
+
+## Know before you use it
+
+- **It needs time order.** It follows each match to its neighbours in time. On the same data in random order it found
+  93%, not 99%.
+- **Lone matches are easier to miss.** At 673 thousand fingerprints it found 98.3% of matches with no other match beside
+  them, and 97.0% on three quiet stations. On a larger synthetic set, nine scrambled copies of one channel, that fell
+  to 93.7%, while 99.7% of all matches were still found.
+- **It was tuned on earthquakes** with 200 set bits and a similarity of 0.4. Whale song with 100 set bits worked
+  without changes. For very different data, check a sample against a full comparison first.
+- **More matches take more time.** Whale song repeats all day, so it takes 4 to 5 times longer than an earthquake channel
+  of the same length. Thousands of identical fingerprints in a row, as from a dead sensor, all match each other:
+  10,000 make 50 million pairs.
+- **A match is only a repeat.** It can be an earthquake, a whale, a ship or a fault in the recorder.
+- `fingerprint` does not handle gaps, miniSEED or timestamp files.
+
+## How it works
+
+1. **Hash.** Each fingerprint gets short hashes that agree more often the more similar two fingerprints are. A table
+   joins five of them, and holds only fingerprints whose hashes are small, because those agree most often.
+2. **Narrow down.** Every fingerprint goes through the first fifth of the tables. Only those that met a similar one there go
+   through the rest. In a test that was 3 in 10.
+3. **Reject cheaply.** Candidates are first compared by 512-bit summaries.
+4. **Follow.** Similar moments come in chains, because the windows overlap. Each match leads to its neighbours, which
+   finds what the hashing missed.
+5. **Check.** Every pair is counted on the full fingerprints.
+
+The inner loops use the vector instructions of ARM processors, such as Apple silicon. Other processors run plain Rust that
+gives the same results, more slowly.
+
+## Check our numbers
+
+The earthquake data is public, so you can rebuild it and score any version of the code. This needs macOS on Apple
+silicon, because it counts processor cycles, which repeat much better than time.
+
+```sh
+eval/data.sh       # once, about 10 minutes: downloads 54 MB, makes the fingerprints, compares all pairs
+eval/judge.sh .    # speed, and the share of pairs found, on six sets
+cargo test --release
+```
+
+`bench/` has the tools for looking at single steps. The whale recording is from MBARI's
+[Pacific Ocean Sound](https://docs.mbari.org/pacific-sound/), 2 November 2017.
+
+## Credits
+
+The idea and the fingerprints come from FAST: Yoon and colleagues,
+[Earthquake detection through computationally efficient similarity search](https://doi.org/10.1126/sciadv.1501057), 2015, and Rong
+and colleagues, [Locality-sensitive hashing for earthquake detection](https://arxiv.org/abs/1803.09835), 2018. The waveforms are from
+the Southern California Seismic Network and come with FAST. The code was written with Claude Code.
+
+Apache License 2.0. See [NOTICE](NOTICE).

@@ -446,7 +446,7 @@ struct Block([u8; 128]);
 impl<'a> Check<'a> {
     pub fn new(rows: &'a [u8], least: u32, p: &Params) -> Self {
         let width = p.bits / 8;
-        assert!(width % 2 == 0);
+        assert!(width.is_multiple_of(2));
         let half = width / 2;
         let count = rows.len() / width;
         let blocks = half.div_ceil(128);
