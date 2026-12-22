@@ -70,6 +70,32 @@ From Rust, call `fastscan::join::join(&bytes, least, near, threads)`. It returns
 - **A match is only a repeat.** It can be an earthquake, a whale, a ship or a fault in the recorder.
 - `fingerprint` does not handle gaps, miniSEED or timestamp files.
 
+## Compared with other tools
+
+We know of no public leaderboard for this task, so we ran other tools on the same earthquake channel (75 thousand
+fingerprints, similarity of at least 0.4) and the same laptop. CPU cycles are summed over all threads. The laptop was busy
+with other programs, which changes times a lot and cycles only a little.
+
+| Tool | CPU cycles, billions | Similar pairs found |
+|---|---:|---:|
+| **fastscan** | **0.6** | 99.4% |
+| [FAISS](https://github.com/facebookresearch/faiss), binary IVF index | 20 | 99.5% |
+| [FAST](https://github.com/stanford-futuredata/FAST), 100 tables of 4 hashes, 2 votes | 98 | 90% |
+| FAISS, exact | 160 | 100% |
+| [PPJoin](https://ssjoin.dbresearch.uni-salzburg.at/), an exact set similarity join | about 2,400 | 100% |
+
+These tools were built for other jobs, so read this as "a special tool wins at its own task":
+
+- **FAISS** answers any query against any collection. Here it finds each pair twice, once from each side. We tried three
+  index sizes, and show the cheapest that found 99.4%.
+- **FAST** does not compare the fingerprints themselves, so 4 in 5 of its pairs are below 0.4. Its number includes reading
+  and writing files.
+- **PPJoin** (Mann and colleagues' [2016 study](http://www.vldb.org/pvldb/vol9/p636-mann.pdf), version 0.6) relies on rare
+  elements, such as unusual words. Fingerprints have none. It runs on one thread, and took 774 seconds of CPU time, from which we
+  estimated the cycles. We changed a few lines so that it compiles on a Mac.
+
+The scripts are in [`bench/compare`](bench/compare).
+
 ## How it works
 
 1. **Hash.** Each fingerprint gets short hashes that agree more often the more similar two fingerprints are. A table
