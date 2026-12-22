@@ -1,9 +1,9 @@
 #!/bin/bash
 # judge.sh CANDIDATE_REPO [ROUNDS] : builds the candidate with the trusted harness and prints its score,
-# the time for 673,148 fingerprints in ms. Lower is better. Background load is divided out by
-# alternating with a fixed reference build. One evaluation runs at a time.
+# billions of CPU cycles over all threads for 673,148 fingerprints. Lower is better. Cycles repeat
+# within 1% on a busy machine, where time varies by 15%. One evaluation runs at a time.
 set -euo pipefail
-home=$(cd "$(dirname "$0")/.." && pwd); data=$HOME/.cache/fastscan; cand=$(cd "$1" && pwd); rounds=${2:-4}
+home=$(cd "$(dirname "$0")/.." && pwd); data=$HOME/.cache/fastscan; cand=$(cd "$1" && pwd); rounds=${2:-2}
 work=$(mktemp -d "$data/eval.XXXXXX"); trap 'rm -rf "$work"' EXIT
 mkdir "$work/crate"; cp -R "$cand/src" "$cand/Cargo.toml" "$work/crate/"; cp -R "$home/eval" "$work/crate/eval"
 if grep -q '^\[.*dependencies' "$work/crate/Cargo.toml"; then echo "REJECTED: no dependencies allowed" >&2; exit 1; fi
@@ -12,12 +12,14 @@ exec 9>"$data/lock"
 /usr/bin/perl -e 'use Fcntl ":flock"; open(my $f, ">&=", 9); flock($f, LOCK_EX) or die'
 if ! (cd "$work/crate/eval" && CARGO_TARGET_DIR="$data/target" cargo build --release 2>"$work/log"); then grep -E -A6 '^error' "$work/log" | head -40 >&2; echo "REJECTED: build failed" >&2; exit 1; fi
 cp "$data/target/release/judge" "$work/judge"
-for set in CDY TPC.EHZ hec3; do echo "$set: $("$work/judge" "$data" $set 1)"; done
-best=99999999; ref=99999999; cyc=0; recall=0
+for set in CDY TPC.EHZ hec3; do line=$("$work/judge" "$data" $set 1); echo "$set (ms, Gcyc, recall): $line"; done
+low() { echo "$1 $2" | awk '{print ($1<$2)?$1:$2}'; }
+ms=99999999; gcyc=99999999; refms=99999999; refgcyc=99999999
 for r in $(seq "$rounds"); do
-  read -r m _ _ <<< "$("$data/reference" "$data" all9 1)"; ref=$(echo "$m $ref" | awk '{print ($1<$2)?$1:$2}')
-  out=$("$work/judge" "$data" all9 1); read -r m c recall <<< "$out"; best=$(echo "$m $best" | awk '{print ($1<$2)?$1:$2}'); cyc=$c
+  line=$("$data/reference" "$data" all9 1); read -r m c _ <<< "$line"; refms=$(low "$m" "$refms"); refgcyc=$(low "$c" "$refgcyc")
+  line=$("$work/judge" "$data" all9 1); read -r m c recall <<< "$line"; ms=$(low "$m" "$ms"); gcyc=$(low "$c" "$gcyc")
 done
-base=$(cat "$data/reference.ms")
-echo "all9: best $best ms, $cyc Gcyc, recall $recall; reference now $ref ms, quiet $base ms"
-echo "SCORE: $(echo "$best $ref $base" | awk '{printf "%.1f", $1/$2*$3}')"
+echo "all9: $ms ms, $gcyc Gcyc, recall $recall (reference: $refms ms, $refgcyc Gcyc)"
+# Fewer cycles only help if all threads still work: time must improve about as much as cycles.
+if awk "BEGIN{exit !($ms/$refms > 1.25*$gcyc/$refgcyc)}"; then echo "REJECTED: time did not follow cycles (idle threads?), or the machine is too busy; run again" >&2; exit 1; fi
+echo "SCORE: $gcyc"
