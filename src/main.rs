@@ -1,11 +1,25 @@
 //! fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS
-//! fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS
+//! fastscan pairs IN.fp OUT_PREFIX LEAST NEAR THREADS
+//! fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]
 
 use fastscan::fingerprint;
+use fastscan::join;
 use fastscan::search;
 
 use std::io::Write;
 use std::time::Instant;
+
+/// Writes records of FAST's pair format to the file name that its scripts expect.
+fn write(prefix: &str, count: usize, records: &[Vec<u32>]) {
+    let mut file = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(format!("{prefix}(0,{count})")).expect("output"));
+    let mut buffer = Vec::new();
+    for record in records {
+        buffer.clear();
+        buffer.extend(record.iter().flat_map(|v| v.to_le_bytes()));
+        file.write_all(&buffer).expect("write");
+    }
+    file.flush().expect("write");
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -28,6 +42,22 @@ fn main() {
             std::fs::write(&args[3], &out).expect("output");
             println!("fingerprints={} secs={:.3}", out.len() * 4 / (p.rows * p.length), start.elapsed().as_secs_f64());
         }
+        (Some("pairs"), 7) => {
+            let data = std::fs::read(&args[2]).expect("input");
+            assert!(data.len() % 256 == 0, "size is not a whole number of 2,048-bit fingerprints");
+            let count = data.len() / 256;
+            let read = start.elapsed().as_secs_f64();
+            let mut found = join::join(&data, whole(4) as u32, whole(5) as u32, whole(6));
+            let searched = start.elapsed().as_secs_f64();
+            // A record is a fingerprint, twice the number of its partners, and for each partner its
+            // number and the shared bits.
+            found.sort_unstable();
+            let records: Vec<Vec<u32>> = found.chunk_by(|a, b| a.0 == b.0).map(|own| {
+                [own[0].0, 2 * own.len() as u32].into_iter().chain(own.iter().flat_map(|pair| [pair.1, pair.2])).collect()
+            }).collect();
+            write(&args[3], count, &records);
+            println!("n={count} pairs={} search={:.3} total={:.3}", found.len(), searched - read, start.elapsed().as_secs_f64());
+        }
         (Some("search"), 11 | 12) => {
             let data = std::fs::read(&args[2]).expect("input");
             let p = search::Params {
@@ -41,18 +71,11 @@ fn main() {
             let hashed = start.elapsed().as_secs_f64();
             let found = if args.len() == 12 { search::search_exact(&data, &keys, whole(11) as u32, &p) } else { search::search(&keys, &p) };
             let searched = start.elapsed().as_secs_f64();
-            let mut file = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(format!("{}(0,{})", args[3], count)).expect("output"));
-            let mut buffer = Vec::new();
-            for record in &found.records {
-                buffer.clear();
-                buffer.extend(record.iter().flat_map(|v| v.to_le_bytes()));
-                file.write_all(&buffer).expect("write");
-            }
-            file.flush().expect("write");
+            write(&args[3], count, &found.records);
             println!("n={count} pairs={} collisions={} hash={:.3} search={:.3} total={:.3}", found.pairs, found.collisions, hashed - read, searched - hashed, start.elapsed().as_secs_f64());
         }
         _ => {
-            eprintln!("usage: fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS\n       fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]");
+            eprintln!("usage: fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS\n       fastscan pairs IN.fp OUT_PREFIX LEAST NEAR THREADS\n       fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]");
             std::process::exit(2);
         }
     }

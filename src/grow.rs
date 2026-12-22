@@ -3,200 +3,264 @@
 //! Rows are overlapping windows of one record, so when rows `i` and `j` are similar, some of the
 //! pairs one step away usually are too: `(i±1, j)`, `(i, j±1)`, `(i+1, j+1)` and `(i-1, j-1)`.
 //! Testing the steps around every similar pair, also around those a little below the wanted
-//! similarity (bridges), finds what hashing missed.
+//! similarity (bridges), finds what the tables missed.
 
 use crate::par;
-use crate::seeds::Seeds;
-use crate::simd::{fetch, shared};
+use crate::seeds::{Seeds, starts};
+use crate::simd::{Fold, prefetch, shared};
 
-/// Rows `i` per job. Pairs do not grow across jobs, so this must be long compared to a group.
-pub const SPAN: usize = 2048;
+/// Pairs to read ahead of the one at work.
+const AHEAD: usize = 24;
 
 #[derive(Clone, Copy)]
 pub struct Rule {
     /// Shared bits of a wanted pair.
     pub least: u32,
-    /// Shared bits of a pair whose neighbours are tested, at most `least`.
+    /// Shared bits of a pair whose steps are tested, at most `least`.
     pub bridge: u32,
     pub near: u32,
+    /// Bits in which the folds of a pair worth reading may differ.
+    pub most: u32,
 }
 
-/// The sweep keeps the tests of so many rows at hand, to go back to them cheaply.
-const OPEN: usize = 4;
-/// Partners of so many rows ahead are asked for from memory.
-const AHEAD: usize = 2;
-
-#[derive(Default)]
-struct Work {
-    queue: Vec<u32>,
-    /// Buffers that only grow, so that they need not be cleared.
-    fresh: Vec<u32>,
-    bridges: Vec<u32>,
-    found: Vec<(u32, u32, u32)>,
+/// Rows `i` per job. Pairs do not grow across jobs, so this must be long compared to a group. A row
+/// in its job, above the partner, fits in 32 bits.
+pub fn span(rows: usize) -> usize {
+    1 << rows.max(2).ilog2().abs_diff(31).min(7)
 }
 
-/// What is known about one row.
-#[derive(Default, Clone)]
-struct Row {
-    tested: Vec<u32>,
-    /// Partners that share at least `bridge` bits, and how many of them the previous and the next
-    /// row have already taken over.
-    bridges: Vec<u32>,
-    taken: [usize; 2],
+/// A set of pairs, by tiles of 8 x 8. Neighbours are mostly in one tile, and found together.
+struct Tiles {
+    /// Numbers of the tiles, all above zero, and their pairs, a bit each. Zeros are free places. The
+    /// first `1 << bits` places are in use, and at most half of them are taken.
+    places: Vec<(u32, u64)>,
+    bits: u32,
+    size: usize,
 }
 
-/// Every pair `i + near <= j` with enough shared bits that seeds lead to, once each.
-pub fn grow(rows: &[[u8; 256]], seeds: &[Seeds], rule: Rule, threads: usize) -> Vec<Vec<(u32, u32, u32)>> {
-    let state = || (Work::default(), vec![vec![0; rows.len().div_ceil(64)]; OPEN]);
-    par::jobs(rows.len().div_ceil(SPAN), threads, state, |(work, seen), span| {
-        let start = span * SPAN;
-        let size = SPAN.min(rows.len() - start);
-        let mut out = Vec::new();
-        // Counting sort of the seeds by row.
-        let mut ends = vec![0; size + 1];
-        let own = || seeds.iter().flat_map(|part| part.of(span));
-        own().for_each(|seed| ends[seed[0] as usize - start + 1] += 1);
-        (0..size).for_each(|r| ends[r + 1] += ends[r]);
-        let mut partners = vec![0; ends[size]];
-        for &[i, j] in own() {
-            let at = &mut ends[i as usize - start];
-            partners[*at] = j;
-            *at += 1;
+impl Tiles {
+    /// Empties the set, and makes room for `room` tiles.
+    fn clear(&mut self, room: usize) {
+        self.size = 0;
+        self.bits = (2 * room).next_power_of_two().ilog2().max(10);
+        if self.places.len() < 1 << self.bits {
+            self.places = vec![(0, 0); 1 << self.bits];
+        } else {
+            self.places[..1 << self.bits].fill((0, 0));
         }
-        let mut known = vec![Row::default(); size];
-        let mut first = 0;
-        for r in 0..size {
-            work.queue.extend(&partners[first..ends[r]]);
-            first = ends[r];
-            if r > 0 {
-                take(&mut known[r - 1], 1, &mut work.queue);
-            }
-            if r + AHEAD < size {
-                for &j in &partners[ends[r + AHEAD - 1]..ends[r + AHEAD]] {
-                    fetch(&rows[j as usize][0]);
-                    fetch(&rows[j as usize][128]);
-                }
-            }
-            work.visit(rows, start + r, &mut known[r], &mut seen[r % OPEN], rule, &mut out);
-            // Back and forth over the open rows until nothing new turns up.
-            let last = (r + 1).saturating_sub(OPEN);
-            let mut at = r;
-            loop {
-                let mut more = false;
-                while at > last {
-                    take(&mut known[at], 0, &mut work.queue);
-                    if work.queue.is_empty() {
-                        break;
-                    }
-                    at -= 1;
-                    more |= work.visit(rows, start + at, &mut known[at], &mut seen[at % OPEN], rule, &mut out);
-                }
-                if !more {
-                    break;
-                }
-                while at < r {
-                    take(&mut known[at], 1, &mut work.queue);
-                    at += 1;
-                    work.visit(rows, start + at, &mut known[at], &mut seen[at % OPEN], rule, &mut out);
-                }
-            }
-            if r + 1 >= OPEN {
-                known[last].mark(&mut seen[last % OPEN], false);
-            }
-        }
-        for r in (size + 1).saturating_sub(OPEN)..size {
-            known[r].mark(&mut seen[r % OPEN], false);
-        }
-        // Few rows still have steps beyond the open rows.
-        // Sweep up and down until nothing new turns up.
-        let seen = &mut seen[0];
-        let mut up = true;
-        loop {
-            let mut more = false;
-            for step in 1..size {
-                let (r, from) = if up { (size - 1 - step, size - step) } else { (step, step - 1) };
-                take(&mut known[from], !up as usize, &mut work.queue);
-                if !work.queue.is_empty() {
-                    more = true;
-                    let row = &mut known[r];
-                    row.mark(seen, true);
-                    work.visit(rows, start + r, row, seen, rule, &mut out);
-                    row.mark(seen, false);
-                }
-            }
-            if !more {
-                return out;
-            }
-            up = !up;
-        }
-    })
-}
+    }
 
-impl Row {
-    /// Notes in `seen`, or removes from it, what was tested.
-    fn mark(&self, seen: &mut [u64], on: bool) {
-        for &j in &self.tested {
-            let word = &mut seen[j as usize / 64];
-            *word = if on { *word | 1 << (j % 64) } else { 0 };
+    /// Makes room for `more` tiles.
+    fn reserve(&mut self, more: usize) {
+        if 2 * (self.size + more) > 1 << self.bits {
+            let old = self.places[..1 << self.bits].to_vec();
+            self.clear(self.size + more);
+            old.into_iter().filter(|place| place.0 > 0).for_each(|(tile, pairs)| { self.add(tile, pairs); });
         }
+    }
+
+    /// Adds pairs of a tile, and returns the new ones. There must be room.
+    #[inline(always)]
+    fn add(&mut self, tile: u32, pairs: u64) -> u64 {
+        let places = &mut self.places[..1 << self.bits];
+        let last = places.len() - 1;
+        let mut at = (tile.wrapping_mul(0x9e3779b1) >> (32 - self.bits)) as usize;
+        while places[at & last].0 != tile && places[at & last].0 != 0 {
+            at += 1;
+        }
+        let place = &mut places[at & last];
+        let new = pairs & !place.1;
+        self.size += (place.0 == 0) as usize;
+        *place = (tile, place.1 | pairs);
+        new
     }
 }
 
-/// Queues the steps from a row's new bridges to the row before (0) or after (1) it.
-fn take(row: &mut Row, side: usize, queue: &mut Vec<u32>) {
-    queue.extend(row.bridges[row.taken[side]..].iter().flat_map(|&j| [j, if side == 1 { j + 1 } else { j - 1 }]));
-    row.taken[side] = row.bridges.len();
+/// The part of the search that one job does. A pair is one number, a row counted from `start`, above
+/// its partner. It is not zero, because the partner is not.
+struct Job<'a> {
+    rows: &'a [[u8; 256]],
+    folds: &'a [Fold],
+    rule: Rule,
+    start: usize,
+    /// Rows, and bits of a partner.
+    size: u32,
+    shift: u32,
+    /// Bits of a tile's place in its row of tiles.
+    across: u32,
 }
 
-impl Work {
-    /// Tests the queued partners of row `i`, and those next to bridges, unless `seen` has them.
-    /// Returns whether there are new bridges.
-    #[inline(never)]
-    fn visit(&mut self, rows: &[[u8; 256]], i: usize, row: &mut Row, seen: &mut [u64], rule: Rule, out: &mut Vec<(u32, u32, u32)>) -> bool {
-        let Work { queue, fresh, bridges, found } = self;
-        let before = row.bridges.len();
-        let low = i + rule.near.max(1) as usize;
-        while !queue.is_empty() {
-            if fresh.len() < queue.len() {
-                fresh.resize(2 * queue.len(), 0);
-                bridges.resize(fresh.len(), 0);
-                found.resize(fresh.len(), (0, 0, 0));
-            }
-            let mut size = 0;
-            for &j in &*queue {
-                if j as usize >= low && (j as usize) < rows.len() {
-                    let word = &mut seen[j as usize / 64];
-                    fresh[size] = j;
-                    size += (*word >> (j % 64) & 1 == 0) as usize;
-                    *word |= 1 << (j % 64);
+/// Every pair `i + near <= j` with enough shared bits that seeds lead to, once each.
+pub fn grow(rows: &[[u8; 256]], folds: &[Fold], seeds: &[Seeds], rule: Rule, threads: usize) -> Vec<Vec<(u32, u32, u32)>> {
+    let span = span(rows.len());
+    let state = || (Tiles { places: Vec::new(), bits: 0, size: 0 }, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    par::jobs(rows.len().div_ceil(span), threads, state, |(known, pairs, next, joined, tiles, out), part| {
+        let start = part * span;
+        let job = Job { rows, folds, rule, start, size: span.min(rows.len() - start) as u32, shift: 32 - span.ilog2(), across: (rows.len() / 8 + 2).next_power_of_two().ilog2() };
+        out.clear();
+        job.collect(seeds.iter().map(|table| table.span(part)), known, joined, tiles);
+        job.list(tiles, next);
+        while !next.is_empty() {
+            job.read(next, out);
+            job.steps(next, known, joined, tiles);
+            job.list(tiles, pairs);
+            job.sift(pairs, next);
+        }
+        out.to_vec()
+    })
+}
+
+impl Job<'_> {
+    fn split(&self, pair: u32) -> (usize, usize) {
+        (self.start + (pair as u64 >> self.shift) as usize, (pair as u64 & ((1 << self.shift) - 1)) as usize)
+    }
+
+    /// Lists the pairs in tiles that are inside the job and not too near.
+    fn list(&self, tiles: &[(u32, u64)], pairs: &mut Vec<u32>) {
+        pairs.clear();
+        pairs.resize(tiles.iter().map(|tile| tile.1.count_ones() as usize).sum::<usize>() + 4, 0);
+        let (size, count) = (self.size, self.rows.len() as u64);
+        let first = self.start as u64 + self.rule.near as u64;
+        let mut found = 0;
+        for &(tile, mut left) in tiles {
+            let (row, column) = ((tile - 1 >> self.across) * 8, (tile - 1 & ((1 << self.across) - 1)) * 8);
+            // Always tries four pairs. Tiles with more are rare.
+            while left != 0 {
+                for _ in 0..4 {
+                    let bit = left.trailing_zeros();
+                    let (own, j) = ((row + bit / 8).wrapping_sub(1), column + bit % 8);
+                    pairs[found] = ((own as u64) << self.shift) as u32 | j;
+                    found += ((left != 0) & (own < size) & ((j as u64) < count) & (first + own as u64 <= j as u64)) as usize;
+                    left &= left.wrapping_sub(1);
                 }
             }
-            let fresh = &fresh[..size];
-            if row.tested.capacity() == 0 {
-                row.tested.reserve(2 * size + 16);
-                row.bridges.reserve(size + 8);
-            }
-            row.tested.extend_from_slice(fresh);
-            // So short a loop lets the processor wait for many cache misses at once.
-            std::hint::black_box(fresh.iter().fold(0, |sum, &j| sum ^ rows[j as usize][0] ^ rows[j as usize][128]));
-            // Without branches, because they would be mispredicted often.
-            let (mut bridging, mut wanted, mut steps) = (0, 0, 0);
-            queue.resize(2 * size, 0);
-            for &j in fresh {
-                let bits = shared(&rows[i], &rows[j as usize]);
-                let bridge = (bits >= rule.bridge) as usize;
-                bridges[bridging] = j;
-                bridging += bridge;
-                queue[steps] = j - 1;
-                queue[steps + 1] = j + 1;
-                steps += 2 * bridge;
-                found[wanted] = (i as u32, j, bits);
-                wanted += (bits >= rule.least) as usize;
-            }
-            queue.truncate(steps);
-            row.bridges.extend_from_slice(&bridges[..bridging]);
-            out.extend_from_slice(&found[..wanted]);
         }
-        row.bridges.len() > before
+        pairs.truncate(found);
+    }
+
+    /// The tiles of all seeds, ordered roughly by partner, so that reading finds most rows in the
+    /// cache. Steps stay near the pairs they start from, so later lists are in good order, too.
+    fn collect<'s>(&self, seeds: impl Iterator<Item = &'s [u32]>, known: &mut Tiles, all: &mut Vec<(u32, u64)>, tiles: &mut Vec<(u32, u64)>) {
+        let seeds: Vec<_> = seeds.inspect(|own| own.chunks(16).for_each(|line| prefetch(&line[0]))).collect();
+        // Most pairs come several times, and share tiles.
+        known.clear(seeds.iter().map(|own| own.len()).sum::<usize>() / 4);
+        for own in seeds {
+            known.reserve(own.len());
+            for &pair in own {
+                let (tile, bit) = self.locate(pair);
+                known.add(tile, bit);
+            }
+        }
+        all.clear();
+        all.resize(known.size + 1, (0, 0));
+        let mut size = 0;
+        for &place in &known.places[..1 << known.bits] {
+            all[size] = place;
+            size += (place.0 > 0) as usize;
+        }
+        all.truncate(size);
+        const NEAR: u32 = 6;
+        let place = |tile: u32| ((tile - 1 & ((1 << self.across) - 1)) >> NEAR) as usize;
+        let mut ends = vec![0; (self.rows.len() >> 3 >> NEAR) + 1];
+        all.iter().for_each(|&(tile, _)| ends[place(tile)] += 1);
+        starts(&mut ends);
+        tiles.clear();
+        tiles.resize(size, (0, 0));
+        for &(tile, pairs) in &*all {
+            let at = &mut ends[place(tile)];
+            tiles[*at as usize] = (tile, pairs);
+            *at += 1;
+        }
+    }
+
+    /// The tile of a pair, and its bit there. Rows in tiles count from 1, to have one before the first.
+    fn locate(&self, pair: u32) -> (u32, u64) {
+        let (row, j) = ((pair as u64 >> self.shift) as u32 + 1, (pair as u64 & ((1 << self.shift) - 1)) as u32);
+        (((row >> 3) << self.across) + (j >> 3) + 1, 1 << (row % 8 * 8 + j % 8))
+    }
+
+    /// Lists untested steps from bridges.
+    fn steps(&self, bridges: &[u32], known: &mut Tiles, joined: &mut Vec<(u32, u64)>, tiles: &mut Vec<(u32, u64)>) {
+        // Bridges that follow each other are often in one tile. They take their steps together.
+        joined.clear();
+        joined.resize(bridges.len() + 1, (0, 0));
+        let mut last = 0;
+        for &pair in bridges {
+            let (tile, bit) = self.locate(pair);
+            last += (joined[last].0 != tile) as usize;
+            joined[last] = (tile, joined[last].1 | bit);
+        }
+        // Then all steps by tile, and then the new ones. These flat loops have no branches.
+        tiles.clear();
+        tiles.resize(7 * last, (0, 0));
+        let mut size = 0;
+        for &(tile, own) in &joined[1..=last] {
+            // The pairs in the first column and in the last one step into the tiles beside.
+            const FIRST: u64 = 0x0101010101010101;
+            let (start, end) = (own & FIRST, own >> 7 & FIRST);
+            let (on, back) = ((own ^ end << 7) << 1, (own ^ start) >> 1);
+            let (above, below) = (tile.wrapping_sub(1 << self.across), tile + (1 << self.across));
+            for (tile, steps) in [
+                (tile, own << 8 | own >> 8 | on | back | on << 8 | back >> 8),
+                (tile + 1, end | end << 8),
+                (tile - 1, start << 7 | start << 7 >> 8),
+                (below, own >> 56 | on >> 56),
+                (above, own << 56 | back << 56),
+                (below + 1, end >> 56),
+                (above.wrapping_sub(1), start << 63),
+            ] {
+                tiles[size] = (tile, steps);
+                size += (steps != 0) as usize;
+            }
+        }
+        let mut found = 0;
+        for at in 0..size {
+            // Few of these tiles are new, so there is no room for all at once.
+            if at % 256 == 0 { known.reserve(256) }
+            let (tile, steps) = tiles[at];
+            let new = known.add(tile, steps);
+            tiles[found] = (tile, new);
+            found += (new != 0) as usize;
+        }
+        tiles.truncate(found);
+    }
+
+    /// Outputs the wanted ones among `pairs`, and keeps only bridges.
+    fn read(&self, pairs: &mut Vec<u32>, out: &mut Vec<(u32, u32, u32)>) {
+        let (rows, rule) = (self.rows, self.rule);
+        let mut size = 0;
+        let first = out.len();
+        out.resize(first + pairs.len(), (0, 0, 0));
+        let mut found = first;
+        for at in 0..pairs.len() {
+            // The few rows of the job stay in the cache, their partners do not.
+            let ahead = &rows[self.split(pairs[(at + AHEAD).min(pairs.len() - 1)]).1];
+            prefetch(&ahead[0]);
+            prefetch(&ahead[128]);
+            let pair = pairs[at];
+            let (i, j) = self.split(pair);
+            let bits = shared(&rows[i], &rows[j]);
+            pairs[size] = pair;
+            size += (bits >= rule.bridge) as usize;
+            out[found] = (i as u32, j as u32, bits);
+            found += (bits >= rule.least) as usize;
+        }
+        out.truncate(found);
+        pairs.truncate(size);
+    }
+
+    /// Copies the pairs worth reading, as far as folds tell.
+    fn sift(&self, from: &[u32], pairs: &mut Vec<u32>) {
+        pairs.clear();
+        pairs.resize(from.len(), 0);
+        let mut size = 0;
+        for (at, &pair) in from.iter().enumerate() {
+            let ahead = self.split(from[(at + AHEAD).min(from.len() - 1)]);
+            prefetch(&self.folds[ahead.1]);
+            let (i, j) = self.split(pair);
+            pairs[size] = pair;
+            size += (self.folds[i].differ(&self.folds[j]) <= self.rule.most) as usize;
+        }
+        pairs.truncate(size);
     }
 }

@@ -1,445 +1,352 @@
-//! Seeds: pairs of rows that are probably similar, because the same few bits are set in both.
+//! Seeds: pairs of rows that are probably similar.
 //!
-//! Every row gets keys, and each key stands for a small set of its bits. Two rows of 200 bits that
-//! share 115 have a given bit of one in common with chance 0.58, while a min-hash agrees with
-//! chance 0.40 only, so far fewer keys find a pair than min-hash tables would need. To list sets
-//! cheaply, a row's bits are first permuted at random. Then `row & rotated row` has all pairs of
-//! bits at one distance, and each set is extended by bits from a word that depends on the set.
-//!
-//! Rows with a common key are compared by a sketch, which rejects most accidental mates.
+//! A lane is a short random list of bits, and a row's rank in it is the position of its first set
+//! bit. Similar rows often have equal ranks. A table joins five lanes, and holds only rows whose
+//! ranks there have a small sum: they agree in it much more often, because few bits had to be
+//! clear in both. Rows with equal ranks form a bucket. Small buckets are dropped, because few of
+//! their pairs are similar, and the mates in the others are compared by their folds.
 
 use crate::par;
-use crate::simd::{LANES, Sketch, Words, close, differ, positions, sketch, swap_bits};
+use crate::simd::{self, Columns, Fold, GROUP, Half};
+use std::ops::Range;
 
-/// Rows per chunk of keys. An entry keeps a row's place in its chunk in the low bits.
-const CHUNK: usize = 1 << 13;
-/// Entries of a typical part of the keys. A part and its sketches stay close to the core.
-const PART: usize = 4096;
-/// Slots for the keys of a part.
-const SLOTS: usize = 1 << 13;
-/// Parts per job.
-const GROUP: usize = 64;
-/// Up to so many rows, keys of four bits are best. Beyond, too many rows share them.
-const SMALL: usize = 1 << 17;
-/// Rounds that permute the bits for the sketch, and again before the first keys.
-const MIX: usize = 5;
-const REMIX: usize = 2;
-const MAX_STARTS: usize = 8;
-/// Lanes of sketches in which a pair may differ beyond the expected number, whose standard
-/// deviation is five lanes.
-const SLACK: f64 = 8.0;
+/// Lanes per table.
+pub const JOINED: usize = 5;
+/// Lanes per place in a table. A prime, so that two tables share at most one lane.
+const SIDE: usize = 23;
+pub const MOST_TABLES: usize = SIDE * SIDE;
+/// Rows per job.
+const CHUNK: usize = 1024;
+/// Thousands of equal rows would meet in most tables, and need far more memory for seeds than for
+/// the result. In buckets of so many rows, only the first tables report pairs that differ in so few
+/// bits.
+const CROWD: usize = 1000;
+const ALIKE: (usize, u32) = (24, 40);
+/// Pairs to collect before they are sorted and stored in half the space.
+const MANY: usize = 1 << 22;
+/// Rows whose folds are fetched ahead of the one at work.
+const AHEAD: usize = 24;
+/// About how many pairs of one bucket are compared in full at once.
+const MATES: usize = 1 << 12;
+/// Counts for one thing, used in turn.
+const WAYS: usize = 4;
+/// Tables per job. More would leave threads idle at the end, fewer would scatter the seeds of a span.
+const FEW: usize = 4;
 
-/// Masks and turns for `swap_bits`.
-type Round = ([u64; 16], [u64; 16]);
-
-/// How sets of bits are listed.
-#[derive(Clone, Copy)]
-struct Kind {
-    /// Whether sets start with, and end by, pairs of bits at a fixed distance, or single bits.
-    pairs: bool,
-    /// Whether there is an end, chosen from a whole word.
-    end: bool,
-    /// Bits of a word that may extend a set in between, or none.
-    field: u32,
-    /// Common keys that a wanted pair needs, counting only the first way to extend a set.
-    meetings: f64,
-}
-
-/// From the most to the least selective.
-const KINDS: [Kind; 5] = [
-    Kind { pairs: true, field: 13, end: true, meetings: 0.65 },
-    Kind { pairs: true, field: 0, end: true, meetings: 1.9 },
-    Kind { pairs: false, field: 13, end: true, meetings: 1.9 },
-    Kind { pairs: false, field: 0, end: true, meetings: 1.9 },
-    Kind { pairs: false, field: 0, end: false, meetings: 1.9 },
-];
-
-/// Chance that the first bit found among `width` places is the same in two rows, if they have a
-/// bit set with chance `own`, and both have it with chance `common`.
-fn agree(common: f64, own: f64, width: i32) -> f64 {
-    let either = (2.0 * own - common).max(1e-9);
-    common / either * (1.0 - (1.0 - either).powi(width))
-}
-
-impl Kind {
-    /// Common keys per start.
-    fn rate(&self, common: f64, own: f64) -> f64 {
-        let ends = |width| if self.pairs { agree(common * common, own * own, width) } else { agree(common, own, width) };
-        let between = if self.field > 0 { agree(common, own, self.field as i32) } else { 1.0 };
-        64.0 * ends(32) * between * if self.end { ends(64) } else { 1.0 }
-    }
-}
-
-/// What suits rows of which wanted pairs share `least` bits.
-struct Plan {
-    kind: Kind,
-    starts: usize,
-    parts: usize,
-    /// Lanes in which the sketches of a pair with `least` common bits differ on average.
-    lanes: f64,
-}
-
-impl Plan {
-    fn new(count: usize, least: f64, ones: f64) -> Self {
-        let own = (ones / 2048.0).min(1.0);
-        let common = (least / 2048.0).min(own);
-        let starts = |kind: &Kind| (kind.meetings / kind.rate(common, own).max(1e-9)).ceil() as usize;
-        let kinds = &KINDS[(count <= SMALL) as usize..];
-        let kind = *kinds.iter().find(|kind| starts(kind) <= MAX_STARTS).unwrap_or(&KINDS[KINDS.len() - 1]);
-        let starts = starts(&kind).clamp(1, MAX_STARTS);
-        // Second ways to extend a set about double the number of keys.
-        let keys = 2.0 * starts as f64 * kind.rate(own, own);
-        let parts = (count as f64 * keys / PART as f64) as usize;
-        Plan { kind, starts, parts: parts.next_power_of_two().clamp(GROUP, 1 << 16), lanes: apart(common, own) }
-    }
-}
-
-/// Lanes in which two sketches differ on average. A lane has the first set bit among 16, modulo 4.
-fn apart(common: f64, own: f64) -> f64 {
-    let either = 2.0 * own - common;
-    let mut chance = 0.0;
-    for first in 0..16 {
-        for second in (first + 1..=16).filter(|second| (second - first) % 4 != 0) {
-            let last = if second < 16 { own } else { 1.0 };
-            chance += (1.0 - either).powi(first) * (either - common) * (1.0 - own).powi(second - first - 1) * last;
-        }
-    }
-    chance * LANES as f64
-}
+/// Ranks of the rows that take part.
+pub struct Ranks(Vec<Chunk>);
 
 struct Chunk {
-    /// Entries by part, then by row: the key's bits after those that choose the part, then the row.
+    /// Row numbers, and by lane the ranks of these rows.
+    rows: Vec<u32>,
+    ranks: Vec<[u8; CHUNK]>,
+}
+
+impl Chunk {
+    /// The ranks that a table joins. Lane `q` is one of SIDE, on a line whose slope depends on the
+    /// table.
+    fn lanes(&self, table: usize) -> [&[u8; CHUNK]; JOINED] {
+        std::array::from_fn(|q| &self.ranks[q * SIDE + (table + table / SIDE * q) % SIDE])
+    }
+}
+
+impl Ranks {
+    /// Leaves out all rows but those to `keep`.
+    pub fn narrow(&mut self, keep: impl Fn(usize) -> bool + Sync, threads: usize) {
+        par::rows(&mut self.0, 1, threads, |_, chunks| {
+            for Chunk { rows, ranks } in chunks {
+                let places: Vec<u16> = (0..rows.len()).filter(|&place| keep(rows[place] as usize)).map(|place| place as u16).collect();
+                if places.len() == rows.len() {
+                    continue;
+                }
+                for ranks in ranks {
+                    places.iter().enumerate().for_each(|(to, &from)| ranks[to] = ranks[from as usize % CHUNK]);
+                }
+                *rows = places.iter().map(|&place| rows[place as usize]).collect();
+            }
+        });
+    }
+}
+
+/// Which rows and pairs become seeds.
+#[derive(Clone, Copy)]
+pub struct Rule {
+    /// Smallest bucket worth reading.
+    pub bucket: u32,
+    pub near: u32,
+    /// Bits in which two folds, and their first halves, may differ.
+    pub most: u32,
+    pub half: u32,
+    /// Rows `i` per list of seeds.
+    pub span: usize,
+}
+
+/// Pairs `i < j`, in groups of `span` rows `i`, and where each group ends. A pair is one number: `j`
+/// in the low bits, and above them the place of `i` in its group.
+pub struct Seeds {
+    pub pairs: Vec<u32>,
+    pub ends: Vec<u32>,
+}
+
+impl Seeds {
+    /// Calls `see` with all rows in pairs.
+    pub fn rows(&self, span: usize, mut see: impl FnMut(usize)) {
+        for part in 0..self.ends.len() {
+            for &pair in self.span(part) {
+                let shift = 32 - span.ilog2();
+                see(part * span + (pair as u64 >> shift) as usize);
+                see((pair as u64 & ((1 << shift) - 1)) as usize);
+            }
+        }
+    }
+
+    pub fn span(&self, span: usize) -> &[u32] {
+        let first = if span == 0 { 0 } else { self.ends[span - 1] };
+        &self.pairs[first as usize..self.ends[span] as usize]
+    }
+}
+
+/// The bits of each lane. `wide` bits share a rank, so that sparse rows have small ranks too.
+fn lanes(wide: usize) -> Vec<Vec<u16>> {
+    let mut state = 117649u64;
+    let mut order: Vec<u16> = Vec::new();
+    let size = simd::RANKS * wide;
+    (0..JOINED * SIDE).map(|_| {
+        // Lanes from one shuffle have no common bits.
+        if order.len() < size {
+            order = (0..2048).collect();
+            for last in (1..2048).rev() {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                order.swap(last, (state >> 33) as usize % (last + 1));
+            }
+        }
+        order.split_off(order.len() - size)
+    }).collect()
+}
+
+/// Ranks of all rows. Most have about `typical` ones.
+pub fn ranks(rows: &[[u8; 256]], typical: f64, threads: usize) -> Ranks {
+    let wide = (200.0 / typical).round().clamp(1.0, 32.0) as usize;
+    let lanes = lanes(wide);
+    let state = || Columns::new(CHUNK / GROUP);
+    Ranks(par::jobs(rows.len().div_ceil(CHUNK), threads, state, |columns, chunk| {
+        let own = chunk * CHUNK..rows.len().min((chunk + 1) * CHUNK);
+        columns.fill(&rows[own.clone()]);
+        let mut ranks = vec![[0; CHUNK]; lanes.len()];
+        for (lane, ranks) in lanes.iter().zip(&mut ranks) {
+            for (group, ranks) in ranks.as_chunks_mut::<GROUP>().0.iter_mut().enumerate() {
+                simd::ranks(&columns.0[group], lane, wide, ranks);
+            }
+        }
+        Chunk { rows: own.map(|row| row as u32).collect(), ranks }
+    }))
+}
+
+/// Buffers for one table.
+struct Work {
+    /// For each row in the table its bucket, and its place in its chunk in the low bits.
     entries: Vec<u32>,
-    /// The start of each part, and the end of the last.
-    starts: Vec<u32>,
+    /// Size of each bucket, up to 255. WAYS counts share the work, because rows that follow each
+    /// other often are in the same bucket.
+    sizes: Vec<u8>,
+    /// Number of each bucket among those kept, from 1, or 0.
+    numbers: Vec<u16>,
+    /// Bucket numbers and rows of the entries kept.
+    kept: Vec<[u32; 2]>,
+    /// Rows by kept bucket, and where each bucket ends.
+    rows: Vec<u32>,
+    ends: Vec<u32>,
+    /// Folds of one bucket, by halves.
+    halves: [Vec<Half>; 2],
+    mates: Vec<[u32; 2]>,
+    /// Pairs found but not yet stored are the first `found`.
+    pairs: Vec<[u32; 2]>,
+    found: usize,
 }
 
-/// Well mixed top bits.
-#[inline(always)]
-fn spread(x: u32) -> u32 {
-    ((x as u64).wrapping_mul(0x9e3779b97f4a7c15) >> 32) as u32
+/// Pairs of bucket mates in these `tables` that `rule` lets through.
+pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule, threads: usize) -> Vec<Seeds> {
+    let state = || Work { entries: vec![0; folds.len() + 64], sizes: vec![0; WAYS * simd::BUCKETS], numbers: vec![0; simd::BUCKETS], kept: Vec::new(), rows: Vec::new(), ends: Vec::new(), halves: Default::default(), mates: Vec::new(), pairs: Vec::new(), found: 0 };
+    par::jobs(tables.len().div_ceil(FEW), threads, state, |work, job| {
+        let mut out = Vec::new();
+        for table in tables.clone().skip(job * FEW).take(FEW) {
+            work.buckets(ranks, table, rule.bucket);
+            let mut first = 0;
+            for bucket in 0..work.ends.len() {
+                let end = work.ends[bucket] as usize;
+                work.mates(first..end, folds, rule, table, &mut out);
+                first = end;
+            }
+        }
+        work.store(rule.span, folds.len(), &mut out);
+        out
+    }).into_iter().flatten().collect()
 }
 
-/// Pseudorandom numbers (splitmix64).
-fn rounds<const N: usize>() -> [Round; N] {
-    let mut state = 0u64;
-    let mut random = || {
-        state = state.wrapping_add(0x9e3779b97f4a7c15);
-        let x = (state ^ (state >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-        let x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
-        x ^ (x >> 31)
-    };
-    std::array::from_fn(|_| (std::array::from_fn(|_| random()), std::array::from_fn(|_| random() % 64)))
-}
-
-/// Set where both the bit and the one at a fixed distance are set.
-#[inline(always)]
-fn pairs(a: &Words, by: usize, turn: u32) -> Words {
-    let mut twice = [0; 64];
-    twice[..32].copy_from_slice(a);
-    twice[32..].copy_from_slice(a);
-    let other: &Words = twice[by..].first_chunk().unwrap();
-    std::array::from_fn(|k| a[k] & other[k].rotate_left(turn))
-}
-
-/// Extends every set by the bits of a word that the set chooses, at most two ways. Writes the new
-/// sets to the front of `to` and returns their number.
-#[inline(always)]
-fn extend(from: &[u32], words: &Words, mask: u64, to: &mut [u32]) -> usize {
-    let mut size = 0;
-    let to = &mut to[..2 * from.len() + 2];
-    for &set in from {
-        let field = words[(set >> 27) as usize].rotate_right(set >> 21) & mask;
-        let rest = field & field.wrapping_sub(1);
-        to[size] = spread(set ^ field.trailing_zeros());
-        size += (field != 0) as usize;
-        to[size] = spread(set ^ rest.trailing_zeros());
-        size += (rest != 0) as usize;
-    }
-    size
-}
-
-/// Room for the keys of a row: 64 first sets per start, each extended twice in two ways.
-type Keys = [u32; 256 * MAX_STARTS + 2];
-
-/// Writes the keys of a row, given its permuted bits, to the front of `keys`. Returns their number.
-#[inline(never)]
-fn list_keys(words: &Words, rounds: &[Round], plan: &Plan, keys: &mut Keys) -> usize {
-    let (first, rest) = rounds.split_at(REMIX);
-    let mut mixed = first.iter().fold(*words, |words, round| swap_bits(&words, &round.0, &round.1));
-    let mut size = 0;
-    for (s, round) in rest.iter().enumerate().take(plan.starts) {
-        mixed = swap_bits(&mixed, &round.0, &round.1);
-        let (mut sets, mut wider) = ([0; 64], [0; 130]);
-        let salt = (s * 4096) as u32;
-        let (count, last) = if plan.kind.pairs {
-            (positions(&pairs(words, 1 + 3 * s, 7 + 11 * s as u32), salt, &mut sets), pairs(&mixed, 5 + 2 * s, 23 + 9 * s as u32))
-        } else {
-            (positions(words, salt, &mut sets), swap_bits(&mixed, &rounds[0].0, &rounds[0].1))
-        };
-        size += if plan.kind.field > 0 {
-            let count = extend(&sets[..count], &mixed, (1 << plan.kind.field) - 1, &mut wider);
-            extend(&wider[..count], &last, !0, &mut keys[size..])
-        } else if !plan.kind.end {
-            keys[size..][..count].copy_from_slice(&sets[..count]);
-            count
-        } else {
-            extend(&sets[..count], &last, !0, &mut keys[size..])
-        };
-    }
-    size
+/// Counting sort by span. Pairs in turn use different counts, because those in a row often have the
+/// same span, and a processor is slow to add to a place it has just written.
+fn by_span(found: &[[u32; 2]], rows: usize, span: usize) -> Seeds {
+    let bits = span.ilog2();
+    let mut ends = vec![[0; WAYS]; rows.div_ceil(span)];
+    let found = || found.iter().enumerate().map(|(k, &[i, j])| ((i >> bits) as usize, k % WAYS, i.unbounded_shl(32 - bits) | j));
+    found().for_each(|(span, way, _)| ends[span][way] += 1);
+    starts(ends.as_flattened_mut());
+    let mut pairs = vec![0; found().len()];
+    found().for_each(|(span, way, pair)| {
+        let at = &mut ends[span][way];
+        pairs[*at as usize] = pair;
+        *at += 1;
+    });
+    Seeds { pairs, ends: ends.iter().map(|ends| ends[WAYS - 1]).collect() }
 }
 
 /// Turns counts into starts.
-fn starts(counts: &mut [u32]) {
+pub fn starts(counts: &mut [u32]) {
     let mut sum = 0;
     for count in counts {
         (*count, sum) = (sum, sum + *count);
     }
 }
 
-/// Turns ends, as left behind by a counting sort whose last count is zero, into starts and the end.
-fn ends_to_starts(ends: &mut [u32]) {
-    ends.rotate_right(1);
-    ends[0] = 0;
-}
-
-/// Keys and sketches of a chunk of rows.
-fn chunk(rows: &[[u8; 256]], active: &[bool], rounds: &[Round], plan: &Plan) -> (Chunk, Vec<Sketch>) {
-    let (first, rest) = rounds.split_at(MIX);
-    let mut sketches = Vec::with_capacity(rows.len());
-    let mut all = Vec::with_capacity(rows.len() * 40);
-    let mut ends = Vec::with_capacity(rows.len());
-    let mut keys = [0; 256 * MAX_STARTS + 2];
-    for (row, &active) in rows.iter().zip(active) {
-        let words = std::array::from_fn(|k| u64::from_le_bytes(row.as_chunks::<8>().0[k]));
-        let words = first.iter().fold(words, |words, round| swap_bits(&words, &round.0, &round.1));
-        sketches.push(sketch(&words));
-        if active {
-            let size = list_keys(&words, rest, plan, &mut keys);
-            all.extend_from_slice(&keys[..size]);
-        }
-        ends.push(all.len());
-    }
-    // Counting sort by part.
-    let bits = plan.parts.ilog2();
-    let part = |key: u32| (key >> (32 - bits)) as usize;
-    let mut at = vec![0u32; plan.parts + 1];
-    all.iter().for_each(|&key| at[part(key)] += 1);
-    starts(&mut at);
-    let mut entries = vec![0; all.len()];
-    let mut from = 0;
-    for (r, &end) in ends.iter().enumerate() {
-        for &key in &all[from..end] {
-            let at = &mut at[part(key)];
-            entries[*at as usize] = key << bits & !(CHUNK as u32 - 1) | r as u32;
-            *at += 1;
-        }
-        from = end;
-    }
-    ends_to_starts(&mut at);
-    (Chunk { entries, starts: at }, sketches)
-}
-
-/// Pairs `[i, j]` by span of `i`, and the start of each span.
-pub struct Seeds {
-    pairs: Vec<[u32; 2]>,
-    starts: Vec<u32>,
-}
-
-impl Seeds {
-    pub fn of(&self, span: usize) -> &[[u32; 2]] {
-        &self.pairs[self.starts[span] as usize..self.starts[span + 1] as usize]
-    }
-}
-
-/// Finds pairs `i <= j` of `active` rows that probably share `least` bits, where rows have about
-/// `ones` bits. A pair may be listed several times. In a run of nearly equal rows, `(i, j)` may be
-/// left out if `(i, j - 1)` is there and `i + near < j`.
-pub fn seeds(rows: &[[u8; 256]], active: &[bool], least: f64, ones: f64, near: u32, span: usize, threads: usize) -> Vec<Seeds> {
-    let plan = Plan::new(rows.len(), least, ones);
-    let rounds: [Round; MIX + REMIX + MAX_STARTS] = rounds();
-    let count = rows.len().div_ceil(CHUNK);
-    let hashed = par::jobs(count, threads, || (), |_, c| {
-        let range = c * CHUNK..rows.len().min((c + 1) * CHUNK);
-        chunk(&rows[range.clone()], &active[range], &rounds, &plan)
-    });
-    let mut chunks = Vec::with_capacity(count);
-    let mut sketches = Vec::with_capacity(rows.len());
-    for (chunk, some) in hashed {
-        chunks.push(chunk);
-        sketches.extend(some);
-    }
-    let limits = Limits::new(plan.lanes, near);
-    par::jobs(plan.parts / GROUP, threads, || (Part::default(), Vec::new()), |(part, pairs), group| {
-        let mut count = 0;
-        for p in group * GROUP..(group + 1) * GROUP {
-            part.load(&chunks, &sketches, p);
-            count = part.mates(&limits, p, pairs, count);
-        }
-        // Counting sort by span.
-        let pairs = &pairs[..count];
-        let mut at = vec![0; rows.len().div_ceil(span) + 1];
-        pairs.iter().for_each(|pair| at[pair[0] as usize / span] += 1);
-        starts(&mut at);
-        let mut sorted = vec![[0; 2]; count];
-        for pair in pairs {
-            let at = &mut at[pair[0] as usize / span];
-            sorted[*at as usize] = *pair;
-            *at += 1;
-        }
-        ends_to_starts(&mut at);
-        Seeds { pairs: sorted, starts: at }
-    })
-}
-
-/// Which pairs to report, by the lanes in which their sketches differ.
-struct Limits {
-    most: u8,
-    /// Of every eight parts, how many report such a pair. The more similar two rows are, the more
-    /// keys they share, and few reports are enough.
-    parts: [u8; LANES + 1],
-    /// Rows that differ in fewer lanes are nearly equal.
-    alike: usize,
-    near: u32,
-}
-
-impl Limits {
-    fn new(lanes: f64, near: u32) -> Self {
-        let parts = std::array::from_fn(|apart| match apart as f64 / lanes {
-            ..0.48 => 1,
-            ..0.67 => 2,
-            ..0.81 => 4,
-            _ => 8,
-        });
-        Limits { most: (lanes + SLACK) as u8, parts, alike: (0.35 * lanes) as usize, near }
-    }
-}
-
-/// The entries of one part whose slot holds several, ordered by slot, then by row.
-#[derive(Default)]
-struct Part {
-    rows: Vec<u32>,
-    sketches: Vec<Sketch>,
-    /// The start and end of each slot.
-    slots: Vec<(u32, u32)>,
-    /// A row's place, that of the first of eight later ones, and which of those are close.
-    hits: Vec<(u32, u32, u8)>,
-}
-
-impl Part {
-    #[inline(never)]
-    fn load(&mut self, chunks: &[Chunk], sketches: &[Sketch], part: usize) {
-        let slices = || chunks.iter().map(|chunk| &chunk.entries[chunk.starts[part] as usize..chunk.starts[part + 1] as usize]);
-        let slot = |entry: u32| (entry >> (32 - SLOTS.ilog2())) as usize;
-        let size: usize = slices().map(<[u32]>::len).sum();
-        let mut at = [0u32; SLOTS];
-        slices().for_each(|slice| slice.iter().for_each(|&entry| at[slot(entry)] += 1));
-        self.slots.clear();
-        self.slots.resize(size / 2 + 1, (0, 0));
-        let (mut sum, mut open) = (0, 0);
-        for at in &mut at {
-            let count = *at;
-            self.slots[open] = (sum, sum + count);
-            // Entries that are alone in their slot all go to one spare place at the end.
-            let several = count > 1;
-            *at = if several { sum } else { u32::MAX };
-            open += several as usize;
-            sum += if several { count } else { 0 };
-        }
-        self.slots.truncate(open);
-        self.rows.resize(size + 1, 0);
-        for (c, slice) in slices().enumerate() {
-            for &entry in slice {
-                let at = &mut at[slot(entry)];
-                self.rows[(*at as usize).min(size)] = (c * CHUNK) as u32 + entry % CHUNK as u32;
-                *at = at.saturating_add(1);
-            }
-        }
-        self.sketches.clear();
-        self.sketches.extend(self.rows[..sum as usize].iter().map(|&row| sketches[row as usize]));
-        // Spare entries, because sketches are compared in groups of eight.
-        self.sketches.resize(sum as usize + 8, [0; 2]);
-    }
-
-    /// Writes the close pairs to `pairs` from `count` on, and returns the new count.
-    #[inline(never)]
-    fn mates(&mut self, limits: &Limits, part: usize, pairs: &mut Vec<[u32; 2]>, mut count: usize) -> usize {
-        let Part { rows, sketches, slots, hits } = self;
+impl Work {
+    /// Lists the rows of every bucket with at least `least` entries, in order.
+    fn buckets(&mut self, ranks: &Ranks, table: usize, least: u32) {
+        self.sizes.fill(0);
         let mut size = 0;
-        for &(start, end) in &*slots {
-            for a in start..end - 1 {
-                let (own, others) = sketches[a as usize..end as usize + 8].split_first().unwrap();
-                let left = (end - a - 1) as usize;
-                let others = &others.as_chunks::<8>().0[..left.div_ceil(8)];
-                if hits.len() < size + others.len() {
-                    hits.resize(2 * size + others.len() + 1024, (0, 0, 0));
-                }
-                let room = &mut hits[size..][..others.len()];
-                let mut used = 0;
-                for (k, eight) in others.iter().enumerate() {
-                    let valid = 0xff >> (8 - (left - 8 * k).min(8));
-                    let hit = close(own, eight, limits.most) & valid;
-                    room[used] = (a, a + 1 + 8 * k as u32, hit);
-                    used += (hit != 0) as usize;
-                }
-                size += used;
+        let ends: Vec<usize> = ranks.0.iter().enumerate().map(|(at, chunk)| {
+            // The processor guesses reads inside a lane, but not the way to the next chunk.
+            if let Some(next) = ranks.0.get(at + 1) {
+                next.lanes(table).iter().for_each(|ranks| ranks[..next.rows.len()].chunks(64).for_each(|line| simd::prefetch(&line[0])));
             }
+            size += self.enter(chunk, table, size);
+            size
+        }).collect();
+        let count = self.number(least);
+        size = 0;
+        let mut first = 0;
+        for (chunk, end) in ranks.0.iter().zip(ends) {
+            size += self.keep(first..end, &chunk.rows, size);
+            first = end;
         }
-        for &(a, first, mut hit) in &hits[..size] {
-            let i = rows[a as usize];
-            while hit != 0 {
-                let at = (first + hit.trailing_zeros()) as usize;
-                hit &= hit - 1;
-                let j = rows[at];
-                let apart = differ(&sketches[a as usize], &sketches[at]) as usize;
-                let led = apart < limits.alike && j - i > limits.near && rows[at - 1] == j - 1;
-                if pairs.len() <= count {
-                    pairs.resize(2 * count + 1024, [0; 2]);
-                }
-                pairs[count] = [i, j];
-                count += (part % 8 < limits.parts[apart] as usize && !led) as usize;
-            }
+        self.scatter(count, size);
+    }
+
+    /// Numbers the buckets with at least `least` entries, and returns the last number.
+    fn number(&mut self, least: u32) -> u32 {
+        let (sizes, others) = self.sizes.split_at_mut(simd::BUCKETS);
+        for others in others.chunks_exact(simd::BUCKETS) {
+            sizes.iter_mut().zip(others).for_each(|(size, &other)| *size = size.saturating_add(other));
+        }
+        let mut count = 0;
+        for (number, &size) in self.numbers.iter_mut().zip(&*sizes) {
+            let keep = size as u32 >= least.min(255);
+            // Wraps to 0 at worst for the last bucket.
+            count += keep as u32;
+            *number = if keep { count as u16 } else { 0 };
         }
         count
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Permuting loses no bits, and the expected numbers of lanes and keys are about right.
-    #[test]
-    fn plans_match_random_rows() {
-        let rounds: [Round; MIX + REMIX + MAX_STARTS] = rounds();
-        let mut state = 5u64;
-        for (least, ones, count) in [(115, 200, 1 << 20), (115, 200, 5000), (58, 100, 5000), (18, 30, 5000), (2, 3, 5000), (900, 1200, 5000)] {
-            let plan = Plan::new(count, least as f64, ones as f64);
-            let (mut lanes, mut common) = (0, 0);
-            for _ in 0..300 {
-                // Two rows: the first `least` bits of a random order, then different ones for each.
-                let mut order: Vec<u64> = (0..2048).map(|bit| {
-                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                    state >> 32 << 32 | bit
-                }).collect();
-                order.sort_unstable();
-                let row = |from: usize| {
-                    let mut words = [0u64; 32];
-                    order[..least].iter().chain(&order[from..from + ones - least]).for_each(|bit| words[*bit as usize % 2048 / 64] |= 1 << (bit % 64));
-                    let mixed = rounds[..MIX].iter().fold(words, |words, round| swap_bits(&words, &round.0, &round.1));
-                    assert_eq!(mixed.iter().map(|word| word.count_ones() as usize).sum::<usize>(), ones);
-                    let mut keys = [0; 256 * MAX_STARTS + 2];
-                    let size = list_keys(&mixed, &rounds[MIX..], &plan, &mut keys);
-                    (sketch(&mixed), keys[..size].to_vec())
-                };
-                let (a, b) = (row(least), row(ones));
-                lanes += differ(&a.0, &b.0);
-                common += a.1.iter().filter(|key| b.1.contains(key)).count();
-            }
-            let (lanes, common) = (lanes as f64 / 300.0, common as f64 / 300.0);
-            assert!((lanes - plan.lanes).abs() < 2.0, "{lanes} and {} lanes", plan.lanes);
-            assert!(common > 0.9 * plan.kind.meetings, "{common} common keys");
+    /// Lists the `size` kept rows by bucket.
+    fn scatter(&mut self, count: u32, size: usize) {
+        self.ends.clear();
+        self.ends.resize(count as usize + 1, 0);
+        self.kept[..size].iter().for_each(|entry| self.ends[entry[0] as usize] += 1);
+        starts(&mut self.ends);
+        self.rows.clear();
+        self.rows.resize(size, 0);
+        for &[number, row] in &self.kept[..size] {
+            let at = &mut self.ends[number as usize];
+            self.rows[*at as usize] = row;
+            *at += 1;
         }
+    }
+
+    /// Enters the rows of one chunk whose ranks in the table have a small sum, and returns their number.
+    fn enter(&mut self, chunk: &Chunk, table: usize, start: usize) -> usize {
+        let ranks = chunk.lanes(table).map(|ranks| ranks.as_chunks().0);
+        let sizes: &mut [u8; WAYS * simd::BUCKETS] = self.sizes.as_mut_slice().try_into().unwrap();
+        let mut size = 0;
+        for w in 0..chunk.rows.len().div_ceil(64) {
+            let open = u64::MAX >> (64 - (chunk.rows.len() - w * 64).min(64));
+            let mut buckets = [0; 64];
+            let mut chosen = open & simd::buckets(std::array::from_fn(|q| &ranks[q][w]), &mut buckets);
+            let count = chosen.count_ones() as usize;
+            for entry in &mut self.entries[start + size..][..count] {
+                let place = chosen.trailing_zeros() as usize % 64;
+                chosen &= chosen.wrapping_sub(1);
+                let bucket = buckets[place];
+                *entry = (bucket as u32) << 16 | (w * 64 + place) as u32;
+                let size = &mut sizes[bucket as usize + place % WAYS * simd::BUCKETS];
+                *size = size.saturating_add(1);
+            }
+            size += count;
+        }
+        size
+    }
+
+    /// Copies the entries in buckets worth reading, and returns their number.
+    fn keep(&mut self, entries: Range<usize>, rows: &[u32], first: usize) -> usize {
+        let entries = &self.entries[entries];
+        if self.kept.len() < first + entries.len() {
+            self.kept.resize(2 * (first + entries.len()), [0; 2]);
+        }
+        let numbers: &[u16; simd::BUCKETS] = self.numbers.as_slice().try_into().unwrap();
+        let kept = &mut self.kept[first..][..entries.len()];
+        let mut size = 0;
+        for &entry in entries {
+            let number = numbers[(entry >> 16) as usize] as u32;
+            kept[size] = [number, rows[(entry & 0xffff) as usize]];
+            size += (number > 0) as usize;
+        }
+        size
+    }
+
+    /// Adds the pairs of one bucket.
+    fn mates(&mut self, bucket: Range<usize>, folds: &[Fold], rule: Rule, table: usize, out: &mut Vec<Seeds>) {
+        let size = bucket.len();
+        if size < 2 {
+            return;
+        }
+        for half in &mut self.halves {
+            // Seven spare entries, because folds are compared in groups of eight.
+            if half.len() < size + 7 { half.resize(2 * size + 7, [0; 4]) }
+        }
+        let unalike = size >= CROWD && table >= ALIKE.0;
+        let [firsts, seconds] = &mut self.halves;
+        for (k, at) in bucket.clone().enumerate() {
+            simd::prefetch(&folds[self.rows[(at + AHEAD).min(self.rows.len() - 1)] as usize]);
+            [firsts[k], seconds[k]] = folds[self.rows[at] as usize].halves();
+        }
+        let mut a = 0;
+        while a + 1 < size {
+            // First halves decide for many pairs at once, then both for those left.
+            let [firsts, seconds] = &self.halves;
+            let mut count = 0;
+            while a + 1 < size && count < MATES {
+                if self.mates.len() < count + size + 7 { self.mates.resize(2 * (count + size) + 7, [0; 2]) }
+                for at in (a + 1..size).step_by(8) {
+                    count += simd::close(&firsts[a], firsts[at..].first_chunk().unwrap(), a as u32, at as u32, size - at, rule.half, self.mates[count..].first_chunk_mut().unwrap());
+                }
+                a += 1;
+            }
+            let rows = &self.rows[bucket.clone()];
+            let mut end = self.found;
+            if self.pairs.len() < end + count { self.pairs.resize(2 * (end + count), [0; 2]) }
+            for &[a, b] in &self.mates[..count] {
+                let (a, b) = (a as usize, b as usize);
+                let apart = simd::differ(&firsts[a], &firsts[b]) + simd::differ(&seconds[a], &seconds[b]);
+                self.pairs[end] = [rows[a], rows[b]];
+                end += ((apart <= rule.most) & (rows[b] - rows[a] >= rule.near) & !(unalike & (apart < ALIKE.1))) as usize;
+            }
+            self.found = end;
+            if end > MANY { self.store(rule.span, folds.len(), out) }
+        }
+    }
+
+    /// Moves the pairs found to `out`.
+    fn store(&mut self, span: usize, rows: usize, out: &mut Vec<Seeds>) {
+        out.push(by_span(&self.pairs[..self.found], rows, span));
+        self.found = 0;
     }
 }
