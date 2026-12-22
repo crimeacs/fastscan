@@ -1,13 +1,35 @@
 //! fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS
 //! fastscan pairs IN.fp OUT_PREFIX LEAST NEAR THREADS
+//! fastscan alike IN.fps OUT.tsv SIMILARITY THREADS
 //! fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]
 
+use fastscan::alike;
 use fastscan::fingerprint;
 use fastscan::join;
 use fastscan::search;
 
 use std::io::Write;
 use std::time::Instant;
+
+/// Names and 2,048-bit fingerprints of a chemfp FPS file: lines with a hexadecimal number, a tab and a name.
+fn read_fps(path: &str) -> (Vec<String>, Vec<u8>) {
+    let text = std::fs::read(path).expect("input");
+    assert!(!text.starts_with(&[0x1f, 0x8b]), "unpack the file first, for example with gunzip");
+    let (mut names, mut rows) = (Vec::new(), Vec::new());
+    for (number, line) in text.split(|&byte| byte == b'\n').enumerate() {
+        if line.is_empty() || line[0] == b'#' {
+            continue;
+        }
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let mut fields = line.split(|&byte| byte == b'\t');
+        let hex = fields.next().unwrap();
+        let digit = |byte: u8| (byte as char).to_digit(16).unwrap_or_else(|| panic!("line {}: not a hexadecimal number", number + 1)) as u8;
+        assert!(hex.len() == 512, "line {}: not a 2,048-bit fingerprint", number + 1);
+        rows.extend(hex.as_chunks::<2>().0.iter().map(|&[high, low]| digit(high) << 4 | digit(low)));
+        names.push(String::from_utf8_lossy(fields.next().unwrap_or_default()).into_owned());
+    }
+    (names, rows)
+}
 
 /// Writes records of FAST's pair format to the file name that its scripts expect.
 fn write(prefix: &str, count: usize, records: &[Vec<u32>]) {
@@ -58,6 +80,19 @@ fn main() {
             write(&args[3], count, &records);
             println!("n={count} pairs={} search={:.3} total={:.3}", found.len(), searched - read, start.elapsed().as_secs_f64());
         }
+        (Some("alike"), 6) => {
+            let (names, rows) = read_fps(&args[2]);
+            let read = start.elapsed().as_secs_f64();
+            let mut found = alike::alike(&rows, real(4), whole(5));
+            let searched = start.elapsed().as_secs_f64();
+            found.sort_unstable_by_key(|pair| (pair.0, pair.1));
+            let mut file = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&args[3]).expect("output"));
+            for (i, j, similarity) in &found {
+                writeln!(file, "{}\t{}\t{similarity:.4}", names[*i as usize], names[*j as usize]).expect("write");
+            }
+            file.flush().expect("write");
+            println!("n={} pairs={} search={:.3} total={:.3}", names.len(), found.len(), searched - read, start.elapsed().as_secs_f64());
+        }
         (Some("search"), 11 | 12) => {
             let data = std::fs::read(&args[2]).expect("input");
             let p = search::Params {
@@ -75,7 +110,7 @@ fn main() {
             println!("n={count} pairs={} collisions={} hash={:.3} search={:.3} total={:.3}", found.pairs, found.collisions, hashed - read, searched - hashed, start.elapsed().as_secs_f64());
         }
         _ => {
-            eprintln!("usage: fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS\n       fastscan pairs IN.fp OUT_PREFIX LEAST NEAR THREADS\n       fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]");
+            eprintln!("usage: fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS\n       fastscan pairs IN.fp OUT_PREFIX LEAST NEAR THREADS\n       fastscan alike IN.fps OUT.tsv SIMILARITY THREADS\n       fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]");
             std::process::exit(2);
         }
     }

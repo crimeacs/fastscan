@@ -18,10 +18,9 @@ pub const MOST_TABLES: usize = SIDE * SIDE;
 /// Rows per job.
 const CHUNK: usize = 1024;
 /// Thousands of equal rows would meet in most tables, and need far more memory for seeds than for
-/// the result. In buckets of so many rows, only the first tables report pairs that differ in so few
-/// bits.
+/// the result. In buckets of so many rows, only the first tables report pairs that are nearly equal.
 const CROWD: usize = 1000;
-const ALIKE: (usize, u32) = (24, 40);
+const FIRST: usize = 24;
 /// Pairs to collect before they are sorted and stored in half the space.
 const MANY: usize = 1 << 22;
 /// Rows whose folds are fetched ahead of the one at work.
@@ -68,15 +67,23 @@ impl Ranks {
     }
 }
 
+/// Bits in which folds may differ.
+pub trait Limits: Copy + Sync {
+    /// The first halves of row `i` and any other.
+    fn half(&self, i: usize) -> u32;
+    /// Whole folds of rows `i` and `j`.
+    fn most(&self, i: usize, j: usize) -> u32;
+    /// Fewer than this are nearly equal rows.
+    fn equal(&self) -> u32;
+}
+
 /// Which rows and pairs become seeds.
 #[derive(Clone, Copy)]
-pub struct Rule {
+pub struct Rule<L> {
     /// Smallest bucket worth reading.
     pub bucket: u32,
     pub near: u32,
-    /// Bits in which two folds, and their first halves, may differ.
-    pub most: u32,
-    pub half: u32,
+    pub limits: L,
     /// Rows `i` per list of seeds.
     pub span: usize,
 }
@@ -93,9 +100,9 @@ impl Seeds {
     pub fn rows(&self, span: usize, mut see: impl FnMut(usize)) {
         for part in 0..self.ends.len() {
             for &pair in self.span(part) {
-                let shift = 32 - span.ilog2();
-                see(part * span + (pair as u64 >> shift) as usize);
-                see((pair as u64 & ((1 << shift) - 1)) as usize);
+                let (i, j) = split(pair, span);
+                see(part * span + i);
+                see(j);
             }
         }
     }
@@ -165,7 +172,7 @@ struct Work {
 }
 
 /// Pairs of bucket mates in these `tables` that `rule` lets through.
-pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule, threads: usize) -> Vec<Seeds> {
+pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
     let state = || Work { entries: vec![0; folds.len() + 64], sizes: vec![0; WAYS * simd::BUCKETS], numbers: vec![0; simd::BUCKETS], kept: Vec::new(), rows: Vec::new(), ends: Vec::new(), halves: Default::default(), mates: Vec::new(), pairs: Vec::new(), found: 0 };
     par::jobs(tables.len().div_ceil(FEW), threads, state, |work, job| {
         let mut out = Vec::new();
@@ -181,6 +188,13 @@ pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule, th
         work.store(rule.span, folds.len(), &mut out);
         out
     }).into_iter().flatten().collect()
+}
+
+/// The place of `i` in its group, and `j`.
+#[inline(always)]
+pub fn split(pair: u32, span: usize) -> (usize, usize) {
+    let shift = 32 - span.ilog2();
+    ((pair as u64 >> shift) as usize, (pair as u64 & ((1 << shift) - 1)) as usize)
 }
 
 /// Counting sort by span. Pairs in turn use different counts, because those in a row often have the
@@ -303,7 +317,7 @@ impl Work {
     }
 
     /// Adds the pairs of one bucket.
-    fn mates(&mut self, bucket: Range<usize>, folds: &[Fold], rule: Rule, table: usize, out: &mut Vec<Seeds>) {
+    fn mates(&mut self, bucket: Range<usize>, folds: &[Fold], rule: Rule<impl Limits>, table: usize, out: &mut Vec<Seeds>) {
         let size = bucket.len();
         if size < 2 {
             return;
@@ -312,7 +326,7 @@ impl Work {
             // Seven spare entries, because folds are compared in groups of eight.
             if half.len() < size + 7 { half.resize(2 * size + 7, [0; 4]) }
         }
-        let unalike = size >= CROWD && table >= ALIKE.0;
+        let unalike = size >= CROWD && table >= FIRST;
         let [firsts, seconds] = &mut self.halves;
         for (k, at) in bucket.clone().enumerate() {
             simd::prefetch(&folds[self.rows[(at + AHEAD).min(self.rows.len() - 1)] as usize]);
@@ -325,8 +339,9 @@ impl Work {
             let mut count = 0;
             while a + 1 < size && count < MATES {
                 if self.mates.len() < count + size + 7 { self.mates.resize(2 * (count + size) + 7, [0; 2]) }
+                let half = rule.limits.half(self.rows[bucket.start + a] as usize);
                 for at in (a + 1..size).step_by(8) {
-                    count += simd::close(&firsts[a], firsts[at..].first_chunk().unwrap(), a as u32, at as u32, size - at, rule.half, self.mates[count..].first_chunk_mut().unwrap());
+                    count += simd::close(&firsts[a], firsts[at..].first_chunk().unwrap(), a as u32, at as u32, size - at, half, self.mates[count..].first_chunk_mut().unwrap());
                 }
                 a += 1;
             }
@@ -337,7 +352,7 @@ impl Work {
                 let (a, b) = (a as usize, b as usize);
                 let apart = simd::differ(&firsts[a], &firsts[b]) + simd::differ(&seconds[a], &seconds[b]);
                 self.pairs[end] = [rows[a], rows[b]];
-                end += ((apart <= rule.most) & (rows[b] - rows[a] >= rule.near) & !(unalike & (apart < ALIKE.1))) as usize;
+                end += ((apart <= rule.limits.most(rows[a] as usize, rows[b] as usize)) & (rows[b] - rows[a] >= rule.near) & !(unalike & (apart < rule.limits.equal()))) as usize;
             }
             self.found = end;
             if end > MANY { self.store(rule.span, folds.len(), out) }

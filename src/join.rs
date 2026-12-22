@@ -30,6 +30,30 @@ const THIN: usize = 16;
 /// Bits in which the folds of nearly equal rows differ at most.
 const EQUAL: u32 = 16;
 
+/// The same limits for all rows.
+#[derive(Clone, Copy)]
+struct Fixed {
+    half: u32,
+    most: u32,
+}
+
+impl seeds::Limits for Fixed {
+    #[inline(always)]
+    fn half(&self, _: usize) -> u32 {
+        self.half
+    }
+
+    #[inline(always)]
+    fn most(&self, _: usize, _: usize) -> u32 {
+        self.most
+    }
+
+    #[inline(always)]
+    fn equal(&self) -> u32 {
+        40
+    }
+}
+
 /// Finds pairs `(i, j, shared)` of rows with `i + near <= j` that share at least `least` set bits.
 ///
 /// `rows` holds rows of 256 bytes. The search is approximate: it may miss a few pairs (at most 1%
@@ -81,8 +105,7 @@ fn most_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize) -> Vec<
     let rule = seeds::Rule {
         bucket: rows.len().div_ceil(BUCKET).max(2) as u32,
         near,
-        most: (apart + SEED_SLACK) as u32,
-        half: ((apart + SEED_SLACK) / 2.0 + HALF_SLACK) as u32,
+        limits: Fixed { half: ((apart + SEED_SLACK) / 2.0 + HALF_SLACK) as u32, most: (apart + SEED_SLACK) as u32 },
         span: grow::span(rows.len()),
     };
     let mut ranks = seeds::ranks(rows, typical, threads);
