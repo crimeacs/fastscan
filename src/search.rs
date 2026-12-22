@@ -34,7 +34,7 @@ fn murmur(key: u32, seed: u32) -> u32 {
 const SPREAD: u64 = 0x9e3779b97f4a7c15;
 
 /// One-to-one. Spreads small ranks over the top bits, which choose the slot.
-pub(crate) fn spread(x: u32) -> u32 {
+fn spread(x: u32) -> u32 {
     let x = x.wrapping_mul(0x9e3779b1);
     (x ^ (x >> 15)).wrapping_mul(0x85ebca6b)
 }
@@ -51,9 +51,9 @@ const SECTION: usize = 1024;
 /// Rows hashed against one section before moving to the next.
 const BATCH: usize = 128;
 /// Rows per job, and per chunk of keys.
-pub(crate) const CHUNK: usize = 1024;
+const CHUNK: usize = 1024;
 /// A rank of 255 or more. About one lane in 10^11 for FAST's fingerprints (10% of bits set).
-const FAR: u8 = 255;
+pub(crate) const FAR: u8 = 255;
 
 /// Keys by chunk of rows, then table, then row, so that reading one table is sequential.
 pub struct Keys {
@@ -87,13 +87,33 @@ impl Key for u64 {
 /// Each lane is one min-hash or max-hash of one table. Only the order of a permutation's hash
 /// values matters, so a lane stores each bit's rank from the low (min) or high (max) end, cut off
 /// at 255. All lanes then take a minimum of bytes. A lane that ends at 255 is resolved exactly.
-struct Lane {
-    seed: u32,
-    high: bool,
+pub(crate) struct Lane {
+    pub seed: u32,
+    pub high: bool,
 }
 
 pub fn keys(fingerprints: &[u8], p: &Params) -> Keys {
-    let hasher = Hasher::new(fingerprints, p);
+    let width = p.bits / 8;
+    let count = fingerprints.len() / width;
+    assert!(p.bits <= 1 << 15);
+    let half = p.hashes.div_ceil(2);
+    let lanes: Vec<Lane> = (0..p.tables * p.hashes)
+        .map(|lane| {
+            let (table, h) = (lane / p.hashes, lane % p.hashes);
+            Lane { seed: p.seed.wrapping_add((table * half + h % half) as u32), high: h >= half }
+        })
+        .collect();
+    let blocks = par::jobs(lanes.len().div_ceil(LANES), p.threads, Vec::new, |order, block| {
+        let used = LANES.min(lanes.len() - block * LANES);
+        let mut table = vec![std::array::from_fn(|slot| if slot < used { FAR } else { 0 }); p.bits];
+        for (slot, lane) in lanes.iter().skip(block * LANES).take(LANES).enumerate() {
+            for (rank, bit) in nearest(lane, p.bits, order).enumerate() {
+                table[bit][slot] = rank as u8;
+            }
+        }
+        table
+    });
+    let hasher = Hasher { fingerprints, width, count, lanes, blocks, p };
     let narrow = match p.hashes {
         1 => hasher.narrow::<1>(),
         2 => hasher.narrow::<2>(),
@@ -102,10 +122,10 @@ pub fn keys(fingerprints: &[u8], p: &Params) -> Keys {
         _ => None,
     };
     let chunks = narrow.map_or_else(|| Chunks::Wide(hasher.wide()), Chunks::Narrow);
-    Keys { count: hasher.count, chunks }
+    Keys { count, chunks }
 }
 
-pub(crate) struct Hasher<'a> {
+struct Hasher<'a> {
     fingerprints: &'a [u8],
     width: usize,
     count: usize,
@@ -115,44 +135,19 @@ pub(crate) struct Hasher<'a> {
 }
 
 #[derive(Default)]
-pub(crate) struct Batch {
+struct Batch {
     set: Vec<u16>,
     /// End of each row's part of `set`, after a leading zero.
-    pub ends: Vec<usize>,
+    ends: Vec<usize>,
     /// Every lane of every row.
-    pub ranks: Vec<[u8; LANES]>,
+    ranks: Vec<[u8; LANES]>,
 }
 
-impl<'a> Hasher<'a> {
-    pub fn new(fingerprints: &'a [u8], p: &'a Params) -> Self {
-        let width = p.bits / 8;
-        let count = fingerprints.len() / width;
-        assert!(p.bits <= 1 << 15);
-        let half = p.hashes.div_ceil(2);
-        let lanes: Vec<Lane> = (0..p.tables * p.hashes)
-            .map(|lane| {
-                let (table, h) = (lane / p.hashes, lane % p.hashes);
-                Lane { seed: p.seed.wrapping_add((table * half + h % half) as u32), high: h >= half }
-            })
-            .collect();
-        let blocks = par::jobs(lanes.len().div_ceil(LANES), p.threads, Vec::new, |order, block| {
-            let used = LANES.min(lanes.len() - block * LANES);
-            let mut table = vec![std::array::from_fn(|slot| if slot < used { FAR } else { 0 }); p.bits];
-            for (slot, lane) in lanes.iter().skip(block * LANES).take(LANES).enumerate() {
-                for (rank, bit) in nearest(lane, p.bits, order).enumerate() {
-                    table[bit][slot] = rank as u8;
-                }
-            }
-            table
-        });
-        Hasher { fingerprints, width, count, lanes, blocks, p }
-    }
-
+impl Hasher<'_> {
     /// One-to-one keys: equal only if every min and max is. None if some rank is FAR.
     fn narrow<const H: usize>(&self) -> Option<Vec<Vec<u32>>> {
         let failed = AtomicBool::new(false);
-        let keys = |_, rows| vec![0; rows * self.p.tables];
-        let chunks = self.chunks(&failed, keys, |batch, out, rows, first| {
+        let chunks = self.chunks(&failed, |batch, out, rows, first| {
             if batch.ranks.as_flattened().contains(&FAR) {
                 // Unused lanes are never FAR, because their tables hold zeros.
                 failed.store(true, Ordering::Relaxed);
@@ -172,7 +167,7 @@ impl<'a> Hasher<'a> {
     }
 
     fn wide(&self) -> Vec<Vec<u64>> {
-        self.chunks(&AtomicBool::new(false), |_, rows| vec![0; rows * self.p.tables], |batch, out, rows, first| {
+        self.chunks(&AtomicBool::new(false), |batch, out, rows, first| {
             for (r, row) in batch.ranks.chunks_exact(self.blocks.len()).enumerate() {
                 let set = &batch.set[batch.ends[r]..batch.ends[r + 1]];
                 let values = row.as_flattened()[..self.lanes.len()].chunks_exact(self.p.hashes);
@@ -183,13 +178,12 @@ impl<'a> Hasher<'a> {
         })
     }
 
-    /// Hashes all rows, in chunks. `new(first row, rows in chunk)` makes a chunk's output, and
-    /// `write(batch, output, rows in chunk, batch's first row in chunk)` fills it.
-    pub fn chunks<T: Send>(&self, stop: &AtomicBool, new: impl Fn(usize, usize) -> T + Sync, write: impl Fn(&Batch, &mut T, usize, usize) + Sync) -> Vec<T> {
+    /// Hashes all rows. `write(batch, chunk, rows in chunk, batch's first row in chunk)` stores keys.
+    fn chunks<K: Key>(&self, stop: &AtomicBool, write: impl Fn(&Batch, &mut [K], usize, usize) + Sync) -> Vec<Vec<K>> {
         par::jobs(self.count.div_ceil(CHUNK), self.p.threads, Batch::default, |batch, chunk| {
             let start = chunk * CHUNK;
             let rows = CHUNK.min(self.count - start);
-            let mut out = new(start, rows);
+            let mut out = vec![K::default(); rows * self.p.tables];
             for first in (0..rows).step_by(BATCH) {
                 if stop.load(Ordering::Relaxed) {
                     break;
@@ -228,7 +222,7 @@ impl<'a> Hasher<'a> {
 }
 
 /// The bits ranked below FAR, in order.
-fn nearest<'a>(lane: &Lane, bits: usize, order: &'a mut Vec<u64>) -> impl Iterator<Item = usize> + 'a {
+pub(crate) fn nearest<'a>(lane: &Lane, bits: usize, order: &'a mut Vec<u64>) -> impl Iterator<Item = usize> + 'a {
     order.clear();
     order.extend((0..bits as u32).map(|bit| (place(lane, bit) as u64) << 32 | bit as u64));
     let kept = bits.min(FAR as usize);
@@ -252,7 +246,7 @@ fn wide_key(values: &[u8], lanes: &[Lane], set: &[u16]) -> u64 {
 }
 
 /// Stands for the lowest bit itself, and is above every byte rank.
-fn far(lane: &Lane, set: &[u16]) -> u32 {
+pub(crate) fn far(lane: &Lane, set: &[u16]) -> u32 {
     match set.iter().min_by_key(|&&bit| place(lane, bit as u32)) {
         Some(&bit) => 256 + bit as u32,
         None => 0xffff,
