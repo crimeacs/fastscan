@@ -12,7 +12,7 @@ path = "src/main.rs"
 [workspace]
 
 [dependencies]
-fastscan = { path = ".." }
+fastscan = { package = "fastscan-cli", path = ".." }
 
 [profile.release]
 opt-level = 3

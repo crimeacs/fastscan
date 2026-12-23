@@ -8,7 +8,15 @@ permissions:
   contents: write
 
 jobs:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # The npm package downloads the release of its own version, so all versions must be the same.
+      - run: python3 .github/check_versions.py "${GITHUB_REF_NAME}"
+
   binaries:
+    needs: versions
     name: binary (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -47,18 +55,23 @@ jobs:
         run: |
           Compress-Archive -Path target/${{ matrix.target }}/release/fastscan.exe -DestinationPath fastscan-${{ matrix.target }}.zip
           tar -C target/${{ matrix.target }}/release -czf fastscan-${{ matrix.target }}.tar.gz fastscan.exe
+          foreach ($file in "fastscan-${{ matrix.target }}.zip", "fastscan-${{ matrix.target }}.tar.gz") {
+            "$((Get-FileHash $file -Algorithm SHA256).Hash.ToLower())  $file" | Out-File -Encoding ascii "$file.sha256"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
           path: fastscan-${{ matrix.target }}.*
 
   python-wheels:
+    needs: versions
     name: python wheel (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        # Wheels built on an older Ubuntu also run on older systems.
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -90,4 +103,4 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ github.ref_name }}" artifacts/* --repo "${{ github.repository }}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --generate-notes

@@ -1,42 +1,27 @@
 ---
 name: fastscan
-description: Sub-second Type-1/2/3 & AI-generated code clone detection across monorepos and million-document/sec JSONL dataset deduplication. Use after writing/refactoring code to catch duplicate logic, or when deduplicating/auditing LLM & RAG datasets.
+description: Finds repeated code in a repository, also with other names and changed lines, and near-duplicate records in datasets. Use after writing or refactoring code to see whether it exists already, and to clean datasets or look for test data in training data.
 ---
 
-# fastscan Skill for Coding & Data Agents
+# fastscan
 
-`fastscan` is a zero-dependency SIMD binary (`aarch64` NEON + `x86_64` AVX2) that finds near-duplicate code blocks and fuzzy text/molecular duplicates orders of magnitude faster than `jscpd`, `SourcererCC`, `datasketch`, or `text-dedup`.
-
-## 1. Catching Code Clones & AI Reimplementations (`< 50 ms`)
-
-Run in token-compact `ai` mode so output fits cleanly in context:
+## Repeated code
 
 ```sh
-fastscan jscpd . --min-lines 10 --min-tokens 50 --similarity 0.70 --reporters ai
+fastscan clones . --only path/to/changed_file.py --reporters ai   # does the changed file repeat other code?
+fastscan clones packages/new --against packages/core --reporters ai
 ```
 
-Check only a new directory/package against an existing core library (`M x N` cross-check):
+Each line `CLONE 92% a.py:10..40 == b.py:5..35 (31 lines)` names two places that resemble each other. Read both before
+you change them. If one has a check or a fix that the other lacks, that may be a bug, so tell the user. Blocks below 50
+tokens are not reported; `--min-tokens 30` finds shorter ones.
+
+## Datasets
 
 ```sh
-fastscan clones ./packages/new-service --against ./packages/core --reporters ai
+fastscan dedup train.jsonl clean.jsonl --column text --threshold 0.8
+fastscan dedup eval.jsonl clean-eval.jsonl --against train.jsonl --column prompt --against-column text
 ```
 
-Emit GitHub Code Scanning SARIF v2.1.0:
-
-```sh
-fastscan clones . --reporters sarif > fastscan.sarif
-```
-
-## 2. Deduplicating JSONL / LLM / RAG Datasets & Checking Eval Leakage
-
-Deduplicate a JSONL corpus (`~0.6 s` per million documents):
-
-```sh
-fastscan dedup --path train.jsonl --output train.clean.jsonl --column text --threshold 0.80
-```
-
-Strip eval-set contamination (`M x N` cross-dedup against reference corpus):
-
-```sh
-fastscan dedup --path eval.jsonl --against train.clean.jsonl --output eval.decontaminated.jsonl --column prompt --threshold 0.75 --verify
-```
+The first removes near-duplicates and keeps the first of each. The second removes test records that resemble training
+records. `--clusters pairs.tsv` lists the pairs, by record number from 0. It compares words, not meanings.

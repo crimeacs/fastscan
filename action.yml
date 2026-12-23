@@ -1,5 +1,5 @@
-name: "fastscan — Code Clones & Dataset Dedup"
-description: "Sub-second Type-1/2/3 & AI-generated code clone detector (jscpd drop-in with SARIF) and million-doc/sec JSONL deduplicator."
+name: "fastscan code clones"
+description: "Finds repeated code, also with other names and changed lines, and reports it to GitHub code scanning."
 author: "fastscan contributors"
 branding:
   icon: "zap"
@@ -30,6 +30,14 @@ inputs:
     description: "Optional base directory to cross-check against (PR diff mode)"
     required: false
     default: ""
+  ignore:
+    description: "What to leave out besides .gitignore, with commas between patterns"
+    required: false
+    default: ""
+  version:
+    description: "Release of fastscan to use, such as v0.3.0 (the latest one if empty)"
+    required: false
+    default: ""
   sarif-output:
     description: "Path to write SARIF v2.1.0 report for GitHub Code Scanning"
     required: false
@@ -43,49 +51,50 @@ outputs:
 runs:
   using: "composite"
   steps:
-    - name: Install or build fastscan
+    - name: Install fastscan
       shell: bash
+      env:
+        FASTSCAN_VERSION: ${{ inputs.version }}
+        FASTSCAN_INSTALL_DIR: ${{ runner.temp }}/fastscan-bin
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        BIN_DIR="${RUNNER_TEMP}/fastscan-bin"
-        mkdir -p "$BIN_DIR"
-        OS="$(uname -s)"
-        ARCH="$(uname -m)"
-        TARGET=""
-        if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then TARGET="x86_64-unknown-linux-musl"; fi
-        if [ "$OS" = "Linux" ] && [ "$ARCH" = "aarch64" ]; then TARGET="aarch64-unknown-linux-musl"; fi
-        if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then TARGET="aarch64-apple-darwin"; fi
-        if [ "$OS" = "Darwin" ] && [ "$ARCH" = "x86_64" ]; then TARGET="x86_64-apple-darwin"; fi
-
-        DOWNLOADED=0
-        if [ -n "$TARGET" ]; then
-          URL="https://github.com/crimeacs/fastscan/releases/latest/download/fastscan-${TARGET}.tar.gz"
-          if curl -fsSL "$URL" -o "$BIN_DIR/fastscan.tar.gz" 2>/dev/null; then
-            tar -xzf "$BIN_DIR/fastscan.tar.gz" -C "$BIN_DIR"
-            chmod +x "$BIN_DIR/fastscan"
-            DOWNLOADED=1
-          fi
+        if [ "$RUNNER_OS" = "Windows" ] || [ "$FASTSCAN_VERSION" = "source" ]; then
+          cargo build --release --locked --manifest-path "$ACTION_PATH/Cargo.toml" --target-dir "$RUNNER_TEMP/fastscan-target"
+          mkdir -p "$FASTSCAN_INSTALL_DIR"
+          cp "$RUNNER_TEMP"/fastscan-target/release/fastscan* "$FASTSCAN_INSTALL_DIR/"
+        else
+          sh "$ACTION_PATH/install.sh"
         fi
-        if [ "$DOWNLOADED" -eq 0 ]; then
-          cargo build --release --manifest-path "${GITHUB_ACTION_PATH}/Cargo.toml"
-          cp "${GITHUB_ACTION_PATH}/target/release/fastscan" "$BIN_DIR/fastscan"
-        fi
-        echo "$BIN_DIR" >> "$GITHUB_PATH"
+        echo "$FASTSCAN_INSTALL_DIR" >> "$GITHUB_PATH"
 
-    - name: Run fastscan clones
+    # Inputs come as variables, because text put into a script would run as part of it.
+    - name: Look for repeated code
       id: scan
       shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        MIN_LINES: ${{ inputs.min-lines }}
+        MIN_TOKENS: ${{ inputs.min-tokens }}
+        SIMILARITY: ${{ inputs.similarity }}
+        THRESHOLD: ${{ inputs.threshold }}
+        AGAINST: ${{ inputs.against }}
+        IGNORE: ${{ inputs.ignore }}
+        SARIF: ${{ inputs.sarif-output }}
       run: |
         set -euo pipefail
-        ARGS=("${{ inputs.path }}" --min-lines "${{ inputs.min-lines }}" --min-tokens "${{ inputs.min-tokens }}" --similarity "${{ inputs.similarity }}")
-        if [ -n "${{ inputs.against }}" ]; then
-          ARGS+=(--against "${{ inputs.against }}")
+        # A folder of its own, so that a failed scan does not pass on an earlier report.
+        reports="$(mktemp -d "$RUNNER_TEMP/fastscan-XXXXXX")"
+        args=("$SCAN_PATH" --min-lines "$MIN_LINES" --min-tokens "$MIN_TOKENS" --similarity "$SIMILARITY" --reporters console,sarif --output "$reports")
+        if [ -n "$AGAINST" ]; then args+=(--against "$AGAINST"); fi
+        if [ -n "$IGNORE" ]; then args+=(--ignore "$IGNORE"); fi
+        if [ -n "$THRESHOLD" ]; then args+=(--threshold "$THRESHOLD"); fi
+        code=0
+        fastscan clones "${args[@]}" || code=$?
+        # The report is there also when there is more repeated code than allowed.
+        if [ -n "$SARIF" ] && [ -f "$reports/fastscan-clones.sarif" ]; then
+          mkdir -p "$(dirname "$SARIF")"
+          cp "$reports/fastscan-clones.sarif" "$SARIF"
+          echo "sarif_file=$SARIF" >> "$GITHUB_OUTPUT"
         fi
-        if [ -n "${{ inputs.sarif-output }}" ]; then
-          fastscan clones "${ARGS[@]}" --reporters sarif > "${{ inputs.sarif-output }}"
-          echo "sarif_file=${{ inputs.sarif-output }}" >> "$GITHUB_OUTPUT"
-        fi
-        if [ -n "${{ inputs.threshold }}" ]; then
-          ARGS+=(--threshold "${{ inputs.threshold }}")
-        fi
-        fastscan clones "${ARGS[@]}" --reporters console
+        exit "$code"

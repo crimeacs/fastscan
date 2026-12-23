@@ -16,7 +16,7 @@ cp "$data/target/release/examples/judge" "$work/judge"
 for set in CDY TPC.EHZ GTM.EHZ quiet3 hec3; do line=$("$work/judge" "$data" $set 1); echo "$set (ms, Gcyc, recall, isolated): $line"; done
 low() { echo "$1 $2" | awk '{print ($1<$2)?$1:$2}'; }
 ms=99999999; gcyc=99999999; refms=99999999; refgcyc=99999999
-for r in $(seq "$rounds"); do
+for _ in $(seq "$rounds"); do
   line=$("$data/reference" "$data" all9 1); read -r m c _ <<< "$line"; refms=$(low "$m" "$refms"); refgcyc=$(low "$c" "$refgcyc")
   line=$("$work/judge" "$data" all9 1); read -r m c recall lone <<< "$line"; ms=$(low "$m" "$ms"); gcyc=$(low "$c" "$gcyc")
 done

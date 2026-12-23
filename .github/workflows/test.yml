@@ -1,17 +1,95 @@
 name: test
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
+  rust:
+    name: rust (${{ matrix.os }})
     strategy:
+      fail-fast: false
       matrix:
-        # The portable code, NEON on Linux, and NEON on macOS.
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        # AVX2, NEON on Linux, and Windows. macOS has its own job, because its runners are often scarce.
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --release --locked
-      - run: cargo build --release --locked
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --release --locked
+
+  portable:
+    name: portable code, oldest Rust and lints
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install 1.88 --profile minimal && rustup toolchain install stable --profile minimal --component clippy
+      - run: cargo +1.88 check --locked
+      - run: cargo +stable clippy --all-targets --locked -- -D warnings
+      # The judge and the benchmark use the library too.
+      - run: cargo +stable check --release --examples --manifest-path eval/Cargo.toml
+      - run: python3 .github/check_versions.py
+
+  python:
+    # The newest Ubuntu has no Python 3.9.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install numpy scipy ./python
+      - run: python -m unittest discover -v python/tests
+
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: node --test npm/test.js
+
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: shellcheck install.sh eval/*.sh
+      - id: scan
+        uses: ./
+        with:
+          version: source
+          path: src
+          threshold: "20"
+      - run: jq -e '.runs[0].results' "$REPORT"
+        env:
+          REPORT: ${{ steps.scan.outputs.sarif-file }}
+      # A path is text, and must not run as part of a script.
+      - id: odd
+        continue-on-error: true
+        uses: ./
+        with:
+          version: source
+          path: '"; touch injected; echo "'
+      - run: test "$OUTCOME" = failure && test ! -e injected
+        env:
+          OUTCOME: ${{ steps.odd.outcome }}

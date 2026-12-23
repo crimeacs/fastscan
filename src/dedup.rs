@@ -1,23 +1,42 @@
-//! Million-document-per-second streaming JSONL & plain-text fuzzy deduplicator
-//! and train-vs-eval benchmark contamination auditor (`text-dedup` CLI drop-in).
+//! Finds and removes near-duplicate records in JSON Lines and plain text files, within one file or
+//! against another one, such as test questions that are also in the training data.
 
 use crate::alike;
-use crate::encode::{exact_shingle_jaccard, oph_bit_threshold, oph_estimated_jaccard, oph_text, text_shingles};
+use crate::cli::{self, Args};
+use crate::encode::{exact_shingle_jaccard, oph_bit_threshold, oph_bit_threshold_with, oph_estimated_jaccard, oph_text, text_shingles};
+use crate::json::{self, Field};
 use crate::par;
+use std::borrow::Cow;
 use std::fs::File;
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufWriter, Write};
+use std::ops::Range;
+use std::path::Path;
 use std::time::Instant;
+
+/// Standard deviations allowed in the search where results are checked on the texts.
+const SEARCH_SIGMAS: f64 = 2.33;
+/// How far below the threshold an estimated similarity may be, where results are not checked.
+const ESTIMATE_SLACK: f64 = 0.015;
+/// Pairs per job of the check.
+const PAIRS: usize = 256;
 
 #[derive(Clone, Debug)]
 pub struct DedupConfig {
     pub input_path: String,
+    /// Where the remaining records go, of which `-` is the standard output.
     pub output_path: Option<String>,
+    /// Remove records that resemble one of this file, instead of those that resemble each other.
     pub against_path: Option<String>,
+    /// Where to list the pairs, by record number from 0. Blank lines do not count as records.
     pub clusters_path: Option<String>,
     pub column: String,
+    /// Column of `against_path`, if it has another name there.
+    pub against_column: Option<String>,
     pub threshold: f64,
     pub ngram: usize,
+    /// Compare the texts of each pair found, and not only their fingerprints.
     pub verify_exact: bool,
+    /// 0 means all cores.
     pub threads: usize,
 }
 
@@ -29,9 +48,10 @@ impl Default for DedupConfig {
             against_path: None,
             clusters_path: None,
             column: "text".to_string(),
+            against_column: None,
             threshold: 0.80,
             ngram: 3,
-            verify_exact: false,
+            verify_exact: true,
             threads: 0,
         }
     }
@@ -43,365 +63,361 @@ pub struct DedupSummary {
     pub kept_docs: usize,
     pub removed_docs: usize,
     pub duplicate_pairs: usize,
+    /// Records that were kept without a comparison, because they lack the column.
+    pub missing_docs: usize,
+    /// Records that were kept without a comparison, because they are not valid JSON.
+    pub invalid_docs: usize,
     pub encode_ms: f64,
     pub search_ms: f64,
     pub total_ms: f64,
 }
 
-/// Fast zero-dependency JSON string field extractor for single-line JSONL records.
-/// Falls back to the raw line when the line does not start with `{`.
-pub fn extract_jsonl_field(line: &str, field: &str) -> String {
-    let trimmed = line.trim();
-    if !trimmed.starts_with('{') {
-        return trimmed.to_string();
+/// The value of `field` in a line of a JSON Lines file. `None` if the line lacks it or is not a JSON
+/// object. Only keys of the outer object count.
+pub fn extract_jsonl_field<'a>(line: &'a str, field: &str) -> Option<Cow<'a, str>> {
+    match json::field(line, field) {
+        Field::Text(text) => Some(text),
+        Field::Missing | Field::Invalid => None,
     }
-    let bytes = trimmed.as_bytes();
-    let needle = format!("\"{field}\"");
-    let nb = needle.as_bytes();
-    let mut pos = 0usize;
-    while pos + nb.len() < bytes.len() {
-        let Some(rel) = trimmed[pos..].find(&needle) else { break };
-        let at = pos + rel + nb.len();
-        let mut p = at;
-        while p < bytes.len() && bytes[p].is_ascii_whitespace() {
-            p += 1;
-        }
-        if p < bytes.len() && bytes[p] == b':' {
-            p += 1;
-            while p < bytes.len() && bytes[p].is_ascii_whitespace() {
-                p += 1;
-            }
-            if p < bytes.len() && bytes[p] == b'"' {
-                return unescape_json_string(&bytes[p + 1..]);
-            }
-        }
-        pos = at;
-    }
-    trimmed.to_string()
 }
 
-fn unescape_json_string(bytes: &[u8]) -> String {
-    let mut out = Vec::with_capacity(bytes.len().min(256));
-    let mut i = 0usize;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'"' => break,
-            b'\\' if i + 1 < bytes.len() => {
-                match bytes[i + 1] {
-                    b'"' => out.push(b'"'),
-                    b'\\' => out.push(b'\\'),
-                    b'/' => out.push(b'/'),
-                    b'n' => out.push(b'\n'),
-                    b'r' => out.push(b'\r'),
-                    b't' => out.push(b'\t'),
-                    b'u' if i + 5 < bytes.len() => {
-                        if let Ok(hex) = std::str::from_utf8(&bytes[i + 2..i + 6]) {
-                            if let Ok(code) = u32::from_str_radix(hex, 16) {
-                                if let Some(ch) = char::from_u32(code) {
-                                    let mut buf = [0u8; 4];
-                                    out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
-                                }
-                            }
-                        }
-                        i += 6;
-                        continue;
-                    }
-                    other => out.push(other),
+/// How to compare texts.
+#[derive(Clone, Copy)]
+struct Compare {
+    threshold: f64,
+    ngram: usize,
+    verify: bool,
+    threads: usize,
+}
+
+impl Compare {
+    fn encode<'a>(&self, count: usize, text: impl Fn(usize) -> Cow<'a, str> + Sync) -> Vec<u8> {
+        let mut rows = vec![0u8; count * 256];
+        par::rows(&mut rows, 256, self.threads, |first, chunk| {
+            for (k, row) in chunk.chunks_exact_mut(256).enumerate() {
+                row.copy_from_slice(&oph_text(&text(first + k), self.ngram));
+            }
+        });
+        rows
+    }
+
+    /// The similarity of fingerprints from which to look at a pair.
+    fn least(&self) -> f64 {
+        if self.verify { oph_bit_threshold_with(self.threshold, SEARCH_SIGMAS) } else { oph_bit_threshold(self.threshold) }
+    }
+
+    /// Replaces the similarity of the fingerprints by that of the texts, and leaves out pairs below the
+    /// threshold.
+    fn check<'a>(&self, mut found: Vec<(u32, u32, f32)>, a: impl Fn(usize) -> Cow<'a, str> + Sync, b: impl Fn(usize) -> Cow<'a, str> + Sync) -> Vec<(u32, u32, f32)> {
+        found.sort_unstable_by_key(|pair| (pair.0, pair.1));
+        if !self.verify {
+            found.iter_mut().for_each(|pair| pair.2 = oph_estimated_jaccard(pair.2));
+            found.retain(|pair| pair.2 as f64 >= self.threshold - ESTIMATE_SLACK);
+            return found;
+        }
+        let parts = par::jobs(found.len().div_ceil(PAIRS), self.threads, || (), |_, part| {
+            // Pairs of one record follow each other.
+            let mut last = (u32::MAX, Vec::new());
+            let pairs = &found[part * PAIRS..found.len().min((part + 1) * PAIRS)];
+            let checked = pairs.iter().filter_map(|&(i, j, _)| {
+                if last.0 != i {
+                    last = (i, text_shingles(&a(i as usize), self.ngram));
                 }
-                i += 2;
-            }
-            b => {
-                out.push(b);
-                i += 1;
-            }
-        }
+                let similarity = exact_shingle_jaccard(&last.1, &text_shingles(&b(j as usize), self.ngram));
+                (similarity as f64 >= self.threshold - 1e-6).then_some((i, j, similarity))
+            });
+            checked.collect::<Vec<_>>()
+        });
+        parts.into_iter().flatten().collect()
     }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
-/// In-memory batch fuzzy deduplication of string slices (`N x N` self-dedup), returning
-/// `(kept_indices, matching_pairs_with_estimated_jaccard)`.
-pub fn dedup_texts(texts: &[&str], threshold: f64, ngram: usize, verify_exact: bool, threads: usize) -> (Vec<usize>, Vec<(u32, u32, f32)>) {
-    let threads = if threads == 0 {
-        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8)
-    } else {
-        threads
-    };
-    let n = texts.len();
-    if n == 0 {
-        return (Vec::new(), Vec::new());
-    }
-    let mut fp = vec![0u8; n * 256];
-    par::rows(&mut fp, 256, threads, |first, chunk| {
-        for (k, row) in chunk.chunks_exact_mut(256).enumerate() {
-            row.copy_from_slice(&oph_text(texts[first + k], ngram));
-        }
-    });
-
-    let bit_thresh = oph_bit_threshold(threshold);
-    let raw_pairs = alike::alike(&fp, bit_thresh, threads);
-
-    let pairs: Vec<(u32, u32, f32)> = if verify_exact {
-        par::jobs(raw_pairs.len(), threads, || (), |_, idx| {
-            let (a, b, _) = raw_pairs[idx];
-            let sa = text_shingles(texts[a as usize], ngram);
-            let sb = text_shingles(texts[b as usize], ngram);
-            let j = exact_shingle_jaccard(&sa, &sb);
-            ((j as f64) >= threshold - 1e-6).then_some((a, b, j))
-        })
-        .into_iter()
-        .flatten()
-        .collect()
-    } else {
-        // Filter by unbiased maximum-likelihood Jaccard estimate >= threshold
-        raw_pairs
-            .into_iter()
-            .filter_map(|(a, b, jb)| {
-                let jest = oph_estimated_jaccard(jb);
-                ((jest as f64) >= threshold - 0.015).then_some((a, b, jest))
-            })
-            .collect()
-    };
-
-    // Union-Find connected components keeping the earliest index in each cluster
-    let mut parent: Vec<u32> = (0..n as u32).collect();
-    fn find(p: &mut [u32], mut x: u32) -> u32 {
-        while p[x as usize] != x {
-            let gp = p[p[x as usize] as usize];
-            p[x as usize] = gp;
-            x = gp;
+/// Marks all but the first record of each group. Records are in one group if a chain of pairs links them.
+fn later_ones(count: usize, pairs: &[(u32, u32, f32)]) -> Vec<bool> {
+    fn find(parent: &mut [u32], mut x: u32) -> u32 {
+        while parent[x as usize] != x {
+            parent[x as usize] = parent[parent[x as usize] as usize];
+            x = parent[x as usize];
         }
         x
     }
-    for &(a, b, _) in &pairs {
-        let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
-        if ra != rb {
-            parent[ra.max(rb) as usize] = ra.min(rb);
-        }
+    let mut parent: Vec<u32> = (0..count as u32).collect();
+    for &(a, b, _) in pairs {
+        let (a, b) = (find(&mut parent, a), find(&mut parent, b));
+        parent[a.max(b) as usize] = a.min(b);
     }
-    let kept: Vec<usize> = (0..n).filter(|&i| find(&mut parent, i as u32) == i as u32).collect();
-    (kept, pairs)
+    (0..count as u32).map(|i| parent[i as usize] != i).collect()
 }
 
-/// Runs streaming JSONL / line-text deduplication (or `--against` contamination filtering).
-pub fn run_dedup(cfg: &DedupConfig) -> DedupSummary {
-    let t0 = Instant::now();
-    let threads = if cfg.threads == 0 {
-        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8)
-    } else {
-        cfg.threads
-    };
+/// Finds near-duplicate texts, and returns the numbers of the texts to keep, and all pairs with their
+/// similarity. Of each group the first text is kept. With `verify_exact` the similarity is that of the
+/// texts, and otherwise an estimate.
+pub fn dedup_texts(texts: &[&str], threshold: f64, ngram: usize, verify_exact: bool, threads: usize) -> (Vec<usize>, Vec<(u32, u32, f32)>) {
+    let compare = Compare { threshold, ngram, verify: verify_exact, threads: par::threads(threads) };
+    let text = |i: usize| Cow::Borrowed(texts[i]);
+    let rows = compare.encode(texts.len(), text);
+    let pairs = compare.check(alike::alike(&rows, compare.least(), compare.threads), text, text);
+    let drop = later_ones(texts.len(), &pairs);
+    ((0..texts.len()).filter(|&i| !drop[i]).collect(), pairs)
+}
 
-    let lines = read_nonempty_lines(&cfg.input_path);
-    let n = lines.len();
-    let mut fp = vec![0u8; n * 256];
-    if n > 0 {
-        par::rows(&mut fp, 256, threads, |first, chunk| {
-            for (k, row) in chunk.chunks_exact_mut(256).enumerate() {
-                let text = extract_jsonl_field(&lines[first + k], &cfg.column);
-                row.copy_from_slice(&oph_text(&text, cfg.ngram));
+/// Finds `queries` that resemble a text of `corpus`, and returns the numbers of the others, and all pairs
+/// `(query, text, similarity)`.
+pub fn cross_dedup_texts(queries: &[&str], corpus: &[&str], threshold: f64, ngram: usize, verify_exact: bool, threads: usize) -> (Vec<usize>, Vec<(u32, u32, f32)>) {
+    let compare = Compare { threshold, ngram, verify: verify_exact, threads: par::threads(threads) };
+    let (query, text) = (|i: usize| Cow::Borrowed(queries[i]), |i: usize| Cow::Borrowed(corpus[i]));
+    let (own, others) = (compare.encode(queries.len(), query), compare.encode(corpus.len(), text));
+    let pairs = compare.check(alike::cross(&own, &others, compare.least(), compare.threads), query, text);
+    let mut drop = vec![false; queries.len()];
+    pairs.iter().for_each(|pair| drop[pair.0 as usize] = true);
+    ((0..queries.len()).filter(|&i| !drop[i]).collect(), pairs)
+}
+
+/// The records of a file. They keep their bytes, which need not be valid UTF-8.
+struct Records {
+    bytes: Vec<u8>,
+    lines: Vec<Range<usize>>,
+    /// The key of the text in each record, or `None` if each line is a text.
+    column: Option<String>,
+    missing: usize,
+    invalid: usize,
+}
+
+impl Records {
+    fn read(path: &str, column: &str, threads: usize) -> Result<Self, String> {
+        let bytes = std::fs::read(path).map_err(|error| format!("cannot read {path}: {error}"))?;
+        for (magic, kind) in [(&[0x1f, 0x8b][..], "gzip"), (&[0x28, 0xb5, 0x2f, 0xfd], "zstd"), (b"PAR1", "Parquet")] {
+            if bytes.starts_with(magic) {
+                return Err(format!("{path} is a {kind} file; convert it to plain JSON Lines first"));
             }
-        });
-    }
-    let encode_ms = t0.elapsed().as_secs_f64() * 1e3;
-
-    let t_search = Instant::now();
-    let bit_thresh = oph_bit_threshold(cfg.threshold);
-    let mut drop_mask = vec![false; n];
-    let mut verified_pairs: Vec<(u32, u32, f32)> = Vec::new();
-
-    if let Some(ref ref_path) = cfg.against_path {
-        // Bipartite `M x N` cross-dedup / benchmark contamination removal!
-        let ref_lines = read_nonempty_lines(ref_path);
-        let mut ref_fp = vec![0u8; ref_lines.len() * 256];
-        if !ref_lines.is_empty() {
-            par::rows(&mut ref_fp, 256, threads, |first, chunk| {
-                for (k, row) in chunk.chunks_exact_mut(256).enumerate() {
-                    let text = extract_jsonl_field(&ref_lines[first + k], &cfg.column);
-                    row.copy_from_slice(&oph_text(&text, cfg.ngram));
+        }
+        let mut lines = Vec::new();
+        // Some programs start a file with a mark that is not part of the first record.
+        let mut start = if bytes.starts_with(b"\xef\xbb\xbf") { 3 } else { 0 };
+        for line in bytes[start..].split(|&byte| byte == b'\n') {
+            let end = start + line.len();
+            if !line.trim_ascii().is_empty() {
+                lines.push(start..end);
+            }
+            start = end + 1;
+        }
+        if lines.len() >= u32::MAX as usize {
+            return Err(format!("{path} has too many records"));
+        }
+        let mut own = Self { bytes, lines, column: None, missing: 0, invalid: 0 };
+        let extension = Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+        let first = own.lines.first().map(|_| String::from_utf8_lossy(own.line(0)).into_owned()).unwrap_or_default();
+        if own.lines.is_empty() || !(matches!(extension.as_str(), "jsonl" | "ndjson" | "json") || json::field(&first, column) != Field::Invalid) {
+            return Ok(own);
+        }
+        own.column = Some(column.to_string());
+        let counts = par::jobs(own.lines.len().div_ceil(4096), threads, || (), |_, part| {
+            let mut counts = (0, 0);
+            for i in part * 4096..own.lines.len().min((part + 1) * 4096) {
+                match json::field(&String::from_utf8_lossy(own.line(i)), column) {
+                    Field::Text(_) => {}
+                    Field::Missing => counts.0 += 1,
+                    Field::Invalid => counts.1 += 1,
                 }
-            });
-        }
-        let cross_hits = alike::cross(&fp, &ref_fp, bit_thresh, threads);
-        for (qi, ci, jb) in cross_hits {
-            let sim = if cfg.verify_exact {
-                let ta = extract_jsonl_field(&lines[qi as usize], &cfg.column);
-                let tb = extract_jsonl_field(&ref_lines[ci as usize], &cfg.column);
-                exact_shingle_jaccard(&text_shingles(&ta, cfg.ngram), &text_shingles(&tb, cfg.ngram))
-            } else {
-                oph_estimated_jaccard(jb)
-            };
-            let floor = if cfg.verify_exact { cfg.threshold - 1e-6 } else { cfg.threshold - 0.015 };
-            if (sim as f64) >= floor {
-                drop_mask[qi as usize] = true;
-                verified_pairs.push((qi, ci, sim));
             }
+            counts
+        });
+        (own.missing, own.invalid) = counts.iter().fold((0, 0), |sum, part| (sum.0 + part.0, sum.1 + part.1));
+        if own.invalid == own.lines.len() {
+            return Err(format!("{path} has no line with a JSON object; each record must be on its own line"));
         }
+        if own.missing + own.invalid == own.lines.len() {
+            return Err(format!("no record of {path} has a \"{column}\"; choose another with --column. The first record has: {}", json::keys(&first).join(", ")));
+        }
+        Ok(own)
+    }
+
+    fn line(&self, i: usize) -> &[u8] {
+        &self.bytes[self.lines[i].clone()]
+    }
+
+    /// The text to compare. Empty if the record has none, and then it resembles no other.
+    fn text(&self, i: usize) -> Cow<'_, str> {
+        let line = String::from_utf8_lossy(self.line(i));
+        let Some(column) = &self.column else { return line };
+        match line {
+            Cow::Borrowed(line) => extract_jsonl_field(line, column).unwrap_or_default(),
+            Cow::Owned(line) => Cow::Owned(extract_jsonl_field(&line, column).unwrap_or_default().into_owned()),
+        }
+    }
+}
+
+/// Reads the input, writes what `cfg` asks for, and returns the counts. Fails with a message for the user.
+pub fn run_dedup(cfg: &DedupConfig) -> Result<DedupSummary, String> {
+    let start = Instant::now();
+    let since = |start: Instant| start.elapsed().as_secs_f64() * 1e3;
+    if !(cfg.threshold > 0.0 && cfg.threshold <= 1.0) {
+        return Err(format!("the threshold must be above 0 and at most 1, not {}", cfg.threshold));
+    }
+    let compare = Compare { threshold: cfg.threshold, ngram: cfg.ngram, verify: cfg.verify_exact, threads: par::threads(cfg.threads) };
+    let own = Records::read(&cfg.input_path, &cfg.column, compare.threads)?;
+    let others = match &cfg.against_path {
+        Some(path) => Some(Records::read(path, cfg.against_column.as_ref().unwrap_or(&cfg.column), compare.threads)?),
+        None => None,
+    };
+    let count = own.lines.len();
+    let rows = compare.encode(count, |i| own.text(i));
+    let other_rows = others.as_ref().map(|others| compare.encode(others.lines.len(), |i| others.text(i)));
+    let encode_ms = since(start);
+
+    let searching = Instant::now();
+    let (drop, pairs) = if let (Some(others), Some(other_rows)) = (&others, &other_rows) {
+        let found = alike::cross(&rows, other_rows, compare.least(), compare.threads);
+        let pairs = compare.check(found, |i| own.text(i), |i| others.text(i));
+        let mut drop = vec![false; count];
+        pairs.iter().for_each(|pair| drop[pair.0 as usize] = true);
+        (drop, pairs)
     } else {
-        let raw_pairs = alike::alike(&fp, bit_thresh, threads);
-        verified_pairs = if cfg.verify_exact {
-            par::jobs(raw_pairs.len(), threads, || (), |_, idx| {
-                let (a, b, _) = raw_pairs[idx];
-                let ta = extract_jsonl_field(&lines[a as usize], &cfg.column);
-                let tb = extract_jsonl_field(&lines[b as usize], &cfg.column);
-                let j = exact_shingle_jaccard(&text_shingles(&ta, cfg.ngram), &text_shingles(&tb, cfg.ngram));
-                ((j as f64) >= cfg.threshold - 1e-6).then_some((a, b, j))
+        let found = alike::alike(&rows, compare.least(), compare.threads);
+        let pairs = compare.check(found, |i| own.text(i), |i| own.text(i));
+        (later_ones(count, &pairs), pairs)
+    };
+    let search_ms = since(searching);
+
+    if let Some(path) = &cfg.output_path {
+        write_to(path, |out| {
+            (0..count).filter(|&i| !drop[i]).try_for_each(|i| {
+                out.write_all(own.line(i))?;
+                out.write_all(b"\n")
             })
-            .into_iter()
-            .flatten()
-            .collect()
-        } else {
-            raw_pairs
-                .into_iter()
-                .filter_map(|(a, b, jb)| {
-                    let jest = oph_estimated_jaccard(jb);
-                    ((jest as f64) >= cfg.threshold - 0.015).then_some((a, b, jest))
-                })
-                .collect()
-        };
-
-        let mut parent: Vec<u32> = (0..n as u32).collect();
-        fn find(p: &mut [u32], mut x: u32) -> u32 {
-            while p[x as usize] != x {
-                let gp = p[p[x as usize] as usize];
-                p[x as usize] = gp;
-                x = gp;
-            }
-            x
-        }
-        for &(a, b, _) in &verified_pairs {
-            let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
-            if ra != rb {
-                parent[ra.max(rb) as usize] = ra.min(rb);
-            }
-        }
-        for i in 0..n {
-            if find(&mut parent, i as u32) != i as u32 {
-                drop_mask[i] = true;
-            }
-        }
+        })?;
     }
-    let search_ms = t_search.elapsed().as_secs_f64() * 1e3;
-
-    if let Some(ref out_path) = cfg.output_path {
-        let mut out = BufWriter::with_capacity(1 << 20, File::create(out_path).expect("create dedup output"));
-        for (i, line) in lines.iter().enumerate() {
-            if !drop_mask[i] {
-                writeln!(out, "{line}").expect("write dedup output");
-            }
-        }
-        out.flush().expect("flush dedup output");
+    if let Some(path) = &cfg.clusters_path {
+        write_to(path, |out| {
+            writeln!(out, "doc_a\tdoc_b\tsimilarity")?;
+            pairs.iter().try_for_each(|(a, b, similarity)| writeln!(out, "{a}\t{b}\t{similarity:.4}"))
+        })?;
     }
-
-    if let Some(ref cl_path) = cfg.clusters_path {
-        let mut cf = BufWriter::with_capacity(1 << 20, File::create(cl_path).expect("create clusters tsv"));
-        writeln!(cf, "doc_a\tdoc_b\tsimilarity").unwrap();
-        for &(a, b, sim) in &verified_pairs {
-            writeln!(cf, "{a}\t{b}\t{sim:.4}").unwrap();
-        }
-        cf.flush().unwrap();
-    }
-
-    let removed_docs = drop_mask.iter().filter(|&&d| d).count();
-    DedupSummary {
-        total_docs: n,
-        kept_docs: n - removed_docs,
-        removed_docs,
-        duplicate_pairs: verified_pairs.len(),
+    let removed = drop.iter().filter(|&&drop| drop).count();
+    Ok(DedupSummary {
+        total_docs: count,
+        kept_docs: count - removed,
+        removed_docs: removed,
+        duplicate_pairs: pairs.len(),
+        missing_docs: own.missing,
+        invalid_docs: own.invalid,
         encode_ms,
         search_ms,
-        total_ms: t0.elapsed().as_secs_f64() * 1e3,
-    }
+        total_ms: since(start),
+    })
 }
 
-fn read_nonempty_lines(path: &str) -> Vec<String> {
-    let f = File::open(path).unwrap_or_else(|e| panic!("cannot open {path}: {e}"));
-    let reader = BufReader::with_capacity(1 << 20, f);
-    reader.lines().map_while(Result::ok).filter(|l| !l.trim().is_empty()).collect()
+/// Writes a whole file, or the standard output for `-`. An existing file is replaced only once the new
+/// one is complete, because it may be the input.
+fn write_to(path: &str, fill: impl FnOnce(&mut dyn Write) -> std::io::Result<()>) -> Result<(), String> {
+    let write = || -> std::io::Result<()> {
+        if path == "-" {
+            let mut out = BufWriter::with_capacity(1 << 20, std::io::stdout().lock());
+            fill(&mut out)?;
+            return out.flush();
+        }
+        // Follows a link, so that the file it leads to is replaced.
+        let last = std::fs::canonicalize(path).unwrap_or_else(|_| path.into());
+        let replaces = last.is_file();
+        let mut temporary = last.clone().into_os_string();
+        temporary.push(format!(".{}.tmp", std::process::id()));
+        let target = if replaces { Path::new(&temporary) } else { &last };
+        let result = (|| {
+            let mut out = BufWriter::with_capacity(1 << 20, File::create(target)?);
+            fill(&mut out)?;
+            out.flush()?;
+            if replaces {
+                std::fs::set_permissions(target, std::fs::metadata(&last)?.permissions())?;
+                std::fs::rename(target, &last)?;
+            }
+            Ok(())
+        })();
+        if replaces && result.is_err() {
+            let _ = std::fs::remove_file(target);
+        }
+        result
+    };
+    write().map_err(|error| format!("cannot write {path}: {error}"))
 }
 
-/// CLI entry point supporting both positional `fastscan dedup IN.jsonl [OUT.jsonl] [THRESHOLD] [THREADS]`
-/// and `text-dedup`-compatible flags (`--path`, `--output`, `--column`, `--threshold`, `--against`, `--verify`).
+const USAGE: &str = "\
+usage: fastscan dedup IN.jsonl [OUT.jsonl] [options]
+
+Removes records whose text resembles that of an earlier record. A file whose first line is not a JSON
+object is read as one text per line.
+
+  -c, --column NAME          key of the text in each record (text)
+  -t, --threshold J          Jaccard similarity of word groups from which texts are duplicates (0.8)
+      --ngram N              words per group (3)
+      --against FILE         remove records that resemble one of FILE instead
+      --against-column NAME  key of the text in FILE, if it differs
+  -o, --output FILE          where to write the remaining records; - is the standard output
+      --clusters FILE        where to list the pairs found
+      --estimate             trust the fingerprints and do not compare texts; may remove a few others
+  -j, --threads N            threads (all cores)";
+
+/// Runs `fastscan dedup`. Also takes the flags of `text-dedup`, and `IN OUT THRESHOLD THREADS`.
 pub fn run_cli(args: &[String]) {
     let mut cfg = DedupConfig::default();
-    let mut pos = Vec::new();
-    let mut i = 0usize;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--path" | "-i" | "--input" if i + 1 < args.len() => {
-                cfg.input_path = args[i + 1].clone();
-                i += 2;
-            }
-            "--output" | "-o" if i + 1 < args.len() => {
-                cfg.output_path = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--against" if i + 1 < args.len() => {
-                cfg.against_path = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--clusters" | "--pairs-out" if i + 1 < args.len() => {
-                cfg.clusters_path = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--column" | "--text_column" | "-c" if i + 1 < args.len() => {
-                cfg.column = args[i + 1].clone();
-                i += 2;
-            }
-            "--threshold" | "-t" if i + 1 < args.len() => {
-                cfg.threshold = args[i + 1].parse().expect("--threshold float");
-                i += 2;
-            }
-            "--ngram" if i + 1 < args.len() => {
-                cfg.ngram = args[i + 1].parse().expect("--ngram integer");
-                i += 2;
-            }
-            "--verify" | "--verify-exact" => {
-                cfg.verify_exact = true;
-                i += 1;
-            }
-            "--threads" | "-j" if i + 1 < args.len() => {
-                cfg.threads = args[i + 1].parse().expect("--threads integer");
-                i += 2;
-            }
-            flag if flag.starts_with('-') => {
-                i += 1;
-            }
-            val => {
-                pos.push(val.to_string());
-                i += 1;
-            }
+    let mut rest = Vec::new();
+    let mut args = Args::new(args);
+    while let Some(arg) = args.take() {
+        match arg {
+            "--path" | "-i" | "--input" => cfg.input_path = args.value(arg).into(),
+            "--output" | "-o" => cfg.output_path = Some(args.value(arg).into()),
+            "--against" => cfg.against_path = Some(args.value(arg).into()),
+            "--against-column" => cfg.against_column = Some(args.value(arg).into()),
+            "--clusters" | "--pairs-out" => cfg.clusters_path = Some(args.value(arg).into()),
+            "--column" | "--text_column" | "-c" => cfg.column = args.value(arg).into(),
+            "--threshold" | "-t" => cfg.threshold = args.number(arg),
+            "--ngram" => cfg.ngram = args.number(arg),
+            // The default, and once an option.
+            "--verify" | "--verify-exact" => cfg.verify_exact = true,
+            "--estimate" => cfg.verify_exact = false,
+            "--threads" | "-j" => cfg.threads = args.number(arg),
+            "--help" | "-h" => return println!("{USAGE}"),
+            flag if flag.starts_with('-') && flag != "-" => cli::fail(format_args!("unknown option {flag}\n\n{USAGE}")),
+            value => rest.push(value),
         }
     }
-    if cfg.input_path.is_empty() && !pos.is_empty() {
-        cfg.input_path = pos[0].clone();
-        if cfg.output_path.is_none() && pos.len() >= 2 && pos[1] != "-" {
-            cfg.output_path = Some(pos[1].clone());
-        }
-        if pos.len() >= 3 {
-            cfg.threshold = pos[2].parse().expect("threshold float");
-        }
-        if pos.len() >= 4 {
-            cfg.threads = pos[3].parse().expect("threads integer");
-        }
-    }
+    let mut rest = rest.into_iter();
     if cfg.input_path.is_empty() {
-        eprintln!("usage: fastscan dedup <IN.jsonl|IN.txt> [OUT.jsonl] [--column text] [--threshold 0.8] [--against REF.jsonl] [--verify]");
-        std::process::exit(2);
+        cfg.input_path = rest.next().unwrap_or_else(|| cli::fail(format_args!("no input file\n\n{USAGE}"))).into();
+    }
+    if cfg.output_path.is_none() {
+        cfg.output_path = rest.next().filter(|&path| path != "-").map(String::from);
+    }
+    if let Some(value) = rest.next() {
+        cfg.threshold = cli::number(value, "the threshold");
+    }
+    if let Some(value) = rest.next() {
+        cfg.threads = cli::number(value, "the number of threads");
+    }
+    if let Some(value) = rest.next() {
+        cli::fail(format_args!("unexpected argument '{value}'\n\n{USAGE}"));
+    }
+    if !(1..=16).contains(&cfg.ngram) {
+        cli::fail("--ngram must be from 1 to 16");
     }
 
-    let sum = run_dedup(&cfg);
-    println!(
+    let sum = run_dedup(&cfg).unwrap_or_else(|message| cli::fail(message));
+    for (count, what) in [(sum.missing_docs, format!("without a \"{}\"", cfg.column)), (sum.invalid_docs, "that are not valid JSON".into())] {
+        if count > 0 {
+            eprintln!("fastscan: kept {count} records {what}, which were not compared");
+        }
+    }
+    let line = format!(
         "docs={} kept={} removed={} ({:.2}%) pairs={} encode_ms={:.1} search_ms={:.1} total_ms={:.1}",
         sum.total_docs,
         sum.kept_docs,
         sum.removed_docs,
-        if sum.total_docs > 0 { 100.0 * sum.removed_docs as f64 / sum.total_docs as f64 } else { 0.0 },
+        100.0 * sum.removed_docs as f64 / sum.total_docs.max(1) as f64,
         sum.duplicate_pairs,
         sum.encode_ms,
         sum.search_ms,
         sum.total_ms
     );
+    if cfg.output_path.as_deref() == Some("-") { eprintln!("{line}") } else { println!("{line}") }
 }
 
 #[cfg(test)]
@@ -432,7 +448,8 @@ mod tests {
             verify_exact: true,
             threads: 2,
             ..Default::default()
-        });
+        })
+        .unwrap();
         assert_eq!(sum.total_docs, 3);
         assert_eq!(sum.kept_docs, 2);
         assert_eq!(sum.removed_docs, 1);
@@ -452,10 +469,86 @@ mod tests {
             verify_exact: true,
             threads: 2,
             ..Default::default()
-        });
+        })
+        .unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
         assert_eq!(leak_sum.total_docs, 2);
         assert_eq!(leak_sum.removed_docs, 1);
         assert_eq!(leak_sum.kept_docs, 1);
+    }
+
+    /// Runs on a file with these bytes, and returns the counts and the bytes that remain.
+    fn run(name: &str, input: &[u8], cfg: DedupConfig) -> Result<(DedupSummary, Vec<u8>), String> {
+        let folder = std::env::temp_dir().join(format!("fastscan_dedup_{name}_{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(name).to_string_lossy().into_owned();
+        std::fs::write(&path, input).unwrap();
+        // In place, which must not lose the input.
+        let sum = run_dedup(&DedupConfig { input_path: path.clone(), output_path: Some(path.clone()), threads: 2, ..cfg });
+        let left = std::fs::read(&path).unwrap();
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "temporary file left");
+        std::fs::remove_dir_all(&folder).unwrap();
+        sum.map(|sum| (sum, left))
+    }
+
+    #[test]
+    fn keeps_every_byte_of_other_records() {
+        // A record that is not UTF-8 once ended the file, and a broken one was compared as text.
+        let input = b"{\"text\":\"one two three four five\"}\n\n{\"text\":\"caf\xe9 latin one bytes here\"}\r\n{\"text\":\"broken\n{\"id\":7}\n{\"id\":8}\n{\"text\":\"One two, three four five!\"}\n{\"text\":\"six seven eight nine\"}";
+        let (sum, left) = run("bytes.jsonl", input, DedupConfig::default()).unwrap();
+        assert_eq!((sum.total_docs, sum.removed_docs, sum.missing_docs, sum.invalid_docs), (7, 1, 2, 1));
+        assert_eq!(left, b"{\"text\":\"one two three four five\"}\n{\"text\":\"caf\xe9 latin one bytes here\"}\r\n{\"text\":\"broken\n{\"id\":7}\n{\"id\":8}\n{\"text\":\"six seven eight nine\"}\n");
+    }
+
+    #[test]
+    fn compares_only_the_column() {
+        let input = br#"{"meta":{"text":"same words in every one"},"text":"alpha beta gamma delta"}
+{"meta":{"text":"same words in every one"},"text":"one two three four"}
+"#;
+        let (sum, left) = run("nested.jsonl", input, DedupConfig::default()).unwrap();
+        assert_eq!((sum.removed_docs, left.as_slice()), (0, &input[..]));
+        let error = run("column.jsonl", input, DedupConfig { column: "body".into(), ..Default::default() }).unwrap_err();
+        assert!(error.contains("body") && error.contains("meta, text"), "{error}");
+        assert!(run("list.json", b"[\n1\n]\n", DedupConfig::default()).unwrap_err().contains("own line"));
+        assert!(run("packed.jsonl", &[0x1f, 0x8b, 8, 0], DedupConfig::default()).unwrap_err().contains("gzip"));
+        assert_eq!(run("empty.jsonl", b"", DedupConfig::default()).unwrap().0.total_docs, 0);
+    }
+
+    #[test]
+    fn plain_text_lines() {
+        let (sum, left) = run("lines.txt", b"one two three four\n{ not json\nOne two three four\n", DedupConfig::default()).unwrap();
+        assert_eq!((sum.removed_docs, sum.invalid_docs), (1, 0));
+        assert_eq!(left, b"one two three four\n{ not json\n");
+    }
+
+    /// Changes words of texts to get pairs on both sides of the threshold, and compares with all pairs.
+    #[test]
+    fn finds_nearly_all_pairs_and_no_others() {
+        let mut state = 5u64;
+        let mut random = |below: usize| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 33) as usize % below
+        };
+        let mut texts: Vec<Vec<usize>> = Vec::new();
+        for i in 0..6000 {
+            let mut text: Vec<usize> = if i % 2 == 1 { texts[i - 1].clone() } else { (0..60 + random(200)).map(|_| random(20_000)).collect() };
+            for _ in 0..if i % 2 == 1 { random(8) } else { 0 } {
+                let at = random(text.len());
+                text[at] = random(20_000);
+            }
+            texts.push(text);
+        }
+        let texts: Vec<String> = texts.iter().map(|text| text.iter().map(|word| format!("w{word}")).collect::<Vec<_>>().join(" ")).collect();
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let shingles: Vec<_> = texts.iter().map(|text| text_shingles(text, 3)).collect();
+        let want: Vec<_> = (0..3000).map(|k| (2 * k, 2 * k + 1)).filter(|&(i, j)| exact_shingle_jaccard(&shingles[i], &shingles[j]) >= 0.8).collect();
+        assert!(want.len() > 1000 && want.len() < 2900);
+        let (kept, pairs) = dedup_texts(&texts, 0.8, 3, true, 4);
+        assert!(pairs.iter().all(|&(i, j, _)| want.contains(&(i as usize, j as usize))), "wrong pair");
+        assert!(pairs.len() as f64 >= 0.98 * want.len() as f64, "{} of {}", pairs.len(), want.len());
+        assert_eq!(kept.len(), texts.len() - pairs.len());
+        let (clean, across) = cross_dedup_texts(&texts[..10], &texts[10..], 0.8, 3, true, 4);
+        assert!(across.is_empty() && clean.len() == 10);
+        assert!(cross_dedup_texts(&texts[..10], &texts, 0.8, 3, true, 4).0.is_empty());
     }
 }

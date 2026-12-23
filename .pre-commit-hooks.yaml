@@ -1,6 +1,7 @@
 - id: fastscan-clones
-  name: fastscan code clone & AI duplication check
-  description: Sub-second Type-1/2/3 near-duplicate code detector (zero dependencies).
-  entry: fastscan clones . --min-lines 10 --min-tokens 55 --similarity 0.72
+  name: repeated code (fastscan)
+  description: Fails if more than 5% of the lines repeat elsewhere, also with other names and changed lines.
+  entry: fastscan clones
+  args: [".", "--min-lines", "10", "--min-tokens", "55", "--similarity", "0.72", "--threshold", "5"]
   language: rust
   pass_filenames: false

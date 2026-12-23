@@ -98,23 +98,16 @@ pub fn text_shingles(text: &str, ngram: usize) -> Vec<u64> {
             }
             shingles.push(h);
         }
-    } else if bytes.len() >= 4 {
-        // Fallback for short strings or CJK text without spaces: sliding 4-byte shingles
-        let trimmed: Vec<u8> = bytes.iter().copied().filter(|b| !b.is_ascii_whitespace()).map(|b| b.to_ascii_lowercase()).collect();
-        let w = trimmed.len().min(4);
-        if w > 0 {
-            for win in trimmed.windows(w) {
-                let mut h = 0xcbf2_9ce4_8422_2325u64;
-                for &c in win {
-                    h = (h ^ (c as u64)).wrapping_mul(0x0100_0000_01b3);
-                }
-                shingles.push(mix64(h));
-            }
+    } else {
+        // Short texts, and languages without spaces: groups of four bytes, or the words if there are fewer.
+        let solid: Vec<u8> = bytes.iter().filter(|b| !b.is_ascii_whitespace()).map(u8::to_ascii_lowercase).collect();
+        shingles.extend(solid.windows(4).map(|four| {
+            mix64(four.iter().fold(0xcbf2_9ce4_8422_2325, |h, &c| (h ^ c as u64).wrapping_mul(0x0100_0000_01b3)))
+        }));
+        if shingles.is_empty() {
+            shingles = words;
         }
-    } else if !words.is_empty() {
-        shingles.push(words[0]);
     }
-
     shingles.sort_unstable();
     shingles.dedup();
     shingles
@@ -141,19 +134,25 @@ pub fn exact_shingle_jaccard(a: &[u64], b: &[u64]) -> f32 {
     if union == 0 { 0.0 } else { inter as f32 / union as f32 }
 }
 
-/// Converts a user's target set/shingle Jaccard threshold `J in (0, 1]` into the corresponding
-/// `OPH-2048` bit-Jaccard threshold for `fastscan::alike`, accounting for 128-bucket binomial variance
-/// (`1.15 sigma` slack) so true pairs at `J` are retained with >99% recall.
+/// Converts a set Jaccard threshold in `(0, 1]` into the bit Jaccard threshold of `OPH-2048` rows for
+/// `alike`. The number of shared bits varies by chance, so this allows for 1.15 standard deviations:
+/// it keeps about 7 of 8 pairs that are exactly at the threshold, and nearly all that are well above.
 #[inline]
 pub fn oph_bit_threshold(target_jaccard: f64) -> f64 {
+    oph_bit_threshold_with(target_jaccard, 1.15)
+}
+
+/// `oph_bit_threshold` with an allowance of `sigmas` standard deviations. With 2.33 it keeps 99% of the
+/// pairs that are exactly at the threshold, and suits a search whose results are checked afterwards.
+pub fn oph_bit_threshold_with(target_jaccard: f64, sigmas: f64) -> f64 {
     let j = target_jaccard.clamp(0.10, 1.0);
     if j >= 0.999 {
         return 0.96;
     }
-    // Variance of 128-bucket match count around mean (8 + 120*J): p = (1 + 15*J)/16
+    // Shared bits: 128 buckets that agree with a chance p, of which the mean is 8 + 120 * j.
     let p = (1.0 + 15.0 * j) / 16.0;
     let sigma_bits = (128.0 * p * (1.0 - p)).sqrt();
-    let shared_floor = (128.0 * p - 1.15 * sigma_bits).clamp(16.0, 127.5);
+    let shared_floor = (128.0 * p - sigmas * sigma_bits).clamp(16.0, 127.5);
     (shared_floor / (256.0 - shared_floor)).clamp(0.12, 0.98)
 }
 
@@ -166,11 +165,11 @@ pub fn oph_estimated_jaccard(bit_jaccard: f32) -> f32 {
     (((248.0 * jb - 8.0) / (120.0 * (1.0 + jb))).clamp(0.0, 1.0)) as f32
 }
 
-/// Losslessly adapts a sparse binary fingerprint of arbitrary byte length (e.g. `64`, `128`, `256` bytes =
-/// `512`, `1024`, `2048` bits, or `> 256` bytes via OR-folding) into `[u8; 256]`.
+/// Fits a sparse binary fingerprint of any length into 256 bytes.
 ///
-/// For any divisor of `256` (`8, 16, 32, 64, 128, 256` bytes), replicating the bits across `256` bytes
-/// preserves **100.000% identical Tanimoto/Jaccard similarity** while filling all `2,048` lane positions!
+/// Up to 256 bytes, the row is repeated as often as it fits, which keeps the Tanimoto similarity of any
+/// two rows of the same length. Longer rows are folded with OR, which changes it a little: use
+/// `alike::alike_wide`, which checks its results on the original bits.
 pub fn adapt_sparse_bytes(raw: &[u8]) -> [u8; 256] {
     let mut out = [0u8; 256];
     if raw.is_empty() {
@@ -183,8 +182,6 @@ pub fn adapt_sparse_bytes(raw: &[u8]) -> [u8; 256] {
             chunk.copy_from_slice(raw);
         }
     } else {
-        // General width (e.g. 166-bit MACCS = 21 bytes, or 4096-bit = 512 bytes):
-        // if < 256, tile up to the largest whole multiple <= 256; if > 256, OR-fold chunks.
         if raw.len() < 256 {
             let reps = 256 / raw.len();
             for r in 0..reps {
@@ -310,5 +307,12 @@ mod tests {
         assert_eq!(shared(&f1, &f1), 160);
         assert!(shared(&f1, &f2) > 110);
         assert!(shared(&f1, &f3) < 40);
+    }
+
+    #[test]
+    fn short_texts_differ() {
+        assert_ne!(text_shingles("a b", 3), text_shingles("a c", 3));
+        assert_eq!(text_shingles("a b", 3), text_shingles("A  B", 3));
+        assert!(text_shingles("", 3).is_empty());
     }
 }

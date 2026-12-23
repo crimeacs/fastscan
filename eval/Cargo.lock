@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "fastscan"
-version = "0.2.0"
+name = "fastscan-cli"
+version = "0.3.0"
 
 [[package]]
 name = "judge"
 version = "0.1.0"
 dependencies = [
- "fastscan",
+ "fastscan-cli",
 ]

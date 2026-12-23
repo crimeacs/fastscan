@@ -1,7 +1,21 @@
-use fastscan::{alike, clones, dedup, encode, join};
+use fastscan::{alike, clones, dedup, encode, join, par, simd};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use std::borrow::Cow;
 
+fn check_part(value: f64, name: &str) -> PyResult<()> {
+    if value > 0.0 && value <= 1.0 { Ok(()) } else { Err(PyValueError::new_err(format!("{name} must be above 0 and at most 1, not {value}"))) }
+}
+
+/// A row of an index. Wider rows would be folded, which changes their similarity.
+fn index_row(row: &[u8]) -> PyResult<[u8; 256]> {
+    if row.is_empty() || row.len() > 256 {
+        return Err(PyValueError::new_err(format!("a row must have 1 to 256 bytes, not {}", row.len())));
+    }
+    Ok(encode::adapt_sparse_bytes(row))
+}
+
+/// Takes rows one at a time, and finds the similar ones to a row.
 #[pyclass]
 pub struct FastIndex {
     inner: alike::Index,
@@ -12,16 +26,13 @@ pub struct FastIndex {
 impl FastIndex {
     #[new]
     #[pyo3(signature = (threshold=0.8, typical_ones=128.0))]
-    fn new(threshold: f64, typical_ones: f64) -> Self {
-        Self {
-            inner: alike::Index::with_params(threshold, typical_ones),
-            threshold,
-        }
+    fn new(threshold: f64, typical_ones: f64) -> PyResult<Self> {
+        check_part(threshold, "threshold")?;
+        Ok(Self { inner: alike::Index::with_params(threshold, typical_ones), threshold })
     }
 
     fn insert_bytes(&mut self, row: &[u8]) -> PyResult<u32> {
-        let adapted = encode::adapt_sparse_bytes(row);
-        Ok(self.inner.insert(&adapted))
+        Ok(self.inner.insert(&index_row(row)?))
     }
 
     #[pyo3(signature = (text, ngram=5))]
@@ -31,9 +42,10 @@ impl FastIndex {
     }
 
     #[pyo3(signature = (row, threshold=None))]
-    fn query_bytes(&self, row: &[u8], threshold: Option<f64>) -> Vec<(u32, f32)> {
-        let adapted = encode::adapt_sparse_bytes(row);
-        self.inner.query(&adapted, threshold.unwrap_or(self.threshold))
+    fn query_bytes(&self, row: &[u8], threshold: Option<f64>) -> PyResult<Vec<(u32, f32)>> {
+        let threshold = threshold.unwrap_or(self.threshold);
+        check_part(threshold, "threshold")?;
+        Ok(self.inner.query(&index_row(row)?, threshold))
     }
 
     #[pyo3(signature = (text, ngram=5, threshold=None))]
@@ -52,24 +64,22 @@ impl FastIndex {
     }
 }
 
-#[pyfunction]
-#[pyo3(signature = (texts, threshold=0.8, ngram=5, verify_exact=false, threads=0))]
-fn dedup_texts(
-    py: Python<'_>,
-    texts: Vec<String>,
-    threshold: f64,
-    ngram: usize,
-    verify_exact: bool,
-    threads: usize,
-) -> (Vec<usize>, Vec<(u32, u32, f32)>) {
-    py.allow_threads(|| {
-        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-        dedup::dedup_texts(&refs, threshold, ngram, verify_exact, threads)
-    })
+/// Numbers of the texts to keep, and the pairs found with their similarity.
+type Kept = (Vec<usize>, Vec<(u32, u32, f32)>);
+
+fn views(texts: &[String]) -> Vec<&str> {
+    texts.iter().map(String::as_str).collect()
 }
 
 #[pyfunction]
-#[pyo3(signature = (queries, corpus, threshold=0.8, ngram=5, threads=0))]
+#[pyo3(signature = (texts, threshold=0.8, ngram=5, verify_exact=true, threads=0))]
+fn dedup_texts(py: Python<'_>, texts: Vec<String>, threshold: f64, ngram: usize, verify_exact: bool, threads: usize) -> PyResult<Kept> {
+    check_part(threshold, "threshold")?;
+    Ok(py.allow_threads(|| dedup::dedup_texts(&views(&texts), threshold, ngram, verify_exact, threads)))
+}
+
+#[pyfunction]
+#[pyo3(signature = (queries, corpus, threshold=0.8, ngram=5, threads=0, verify_exact=true))]
 fn cross_dedup_texts(
     py: Python<'_>,
     queries: Vec<String>,
@@ -77,68 +87,20 @@ fn cross_dedup_texts(
     threshold: f64,
     ngram: usize,
     threads: usize,
-) -> (Vec<usize>, Vec<(u32, u32, f32)>) {
-    py.allow_threads(|| {
-        let t = if threads == 0 {
-            std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8)
-        } else {
-            threads
-        };
-        let mut q_fp = vec![0u8; queries.len() * 256];
-        for (i, q) in queries.iter().enumerate() {
-            q_fp[i * 256..(i + 1) * 256].copy_from_slice(&encode::oph_text(q, ngram));
-        }
-        let mut c_fp = vec![0u8; corpus.len() * 256];
-        for (i, c) in corpus.iter().enumerate() {
-            c_fp[i * 256..(i + 1) * 256].copy_from_slice(&encode::oph_text(c, ngram));
-        }
-        let bit_t = encode::oph_bit_threshold(threshold);
-        let hits: Vec<(u32, u32, f32)> = alike::cross(&q_fp, &c_fp, bit_t, t)
-            .into_iter()
-            .filter_map(|(qi, ci, jb)| {
-                let jest = encode::oph_estimated_jaccard(jb);
-                ((jest as f64) >= threshold - 0.015).then_some((qi, ci, jest))
-            })
-            .collect();
-        let mut leaked = vec![false; queries.len()];
-        for &(qi, _, _) in &hits {
-            leaked[qi as usize] = true;
-        }
-        let clean: Vec<usize> = (0..queries.len()).filter(|&i| !leaked[i]).collect();
-        (clean, hits)
-    })
+    verify_exact: bool,
+) -> PyResult<Kept> {
+    check_part(threshold, "threshold")?;
+    Ok(py.allow_threads(|| dedup::cross_dedup_texts(&views(&queries), &views(&corpus), threshold, ngram, verify_exact, threads)))
 }
 
 #[pyfunction]
 #[pyo3(signature = (data, row_bytes=256, similarity=0.8, threads=0))]
-fn alike_bytes(
-    py: Python<'_>,
-    data: &[u8],
-    row_bytes: usize,
-    similarity: f64,
-    threads: usize,
-) -> PyResult<Vec<(u32, u32, f32)>> {
+fn alike_bytes(py: Python<'_>, data: &[u8], row_bytes: usize, similarity: f64, threads: usize) -> PyResult<Vec<(u32, u32, f32)>> {
     if row_bytes == 0 || !data.len().is_multiple_of(row_bytes) {
         return Err(PyValueError::new_err("data length must be a multiple of row_bytes"));
     }
-    let t = if threads == 0 {
-        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8)
-    } else {
-        threads
-    };
-    Ok(py.allow_threads(|| {
-        if row_bytes == 256 {
-            alike::alike(data, similarity, t)
-        } else {
-            let n = data.len() / row_bytes;
-            let mut adapted = vec![0u8; n * 256];
-            for i in 0..n {
-                adapted[i * 256..(i + 1) * 256]
-                    .copy_from_slice(&encode::adapt_sparse_bytes(&data[i * row_bytes..(i + 1) * row_bytes]));
-            }
-            alike::alike(&adapted, similarity, t)
-        }
-    }))
+    check_part(similarity, "similarity")?;
+    Ok(py.allow_threads(|| alike::alike_wide(data, row_bytes, similarity, par::threads(threads))))
 }
 
 #[pyfunction]
@@ -147,12 +109,23 @@ fn join_bytes(py: Python<'_>, data: &[u8], least: u32, near: u32, threads: usize
     if !data.len().is_multiple_of(256) {
         return Err(PyValueError::new_err("data length must be a multiple of 256 bytes"));
     }
-    let t = if threads == 0 {
-        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8)
-    } else {
-        threads
-    };
-    Ok(py.allow_threads(|| join::join(data, least, near, t)))
+    Ok(py.allow_threads(|| join::join(data, least, near, par::threads(threads))))
+}
+
+/// The row of a set, of which each item is some bytes.
+#[pyfunction]
+fn oph_set(items: Vec<Vec<u8>>) -> Cow<'static, [u8]> {
+    let hash = |item: &Vec<u8>| encode::mix64(item.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)));
+    Cow::Owned(encode::oph_shingles(&items.iter().map(hash).collect::<Vec<_>>()).to_vec())
+}
+
+/// The number of set bits that two rows share.
+#[pyfunction]
+fn shared_bits(a: &[u8], b: &[u8]) -> PyResult<u32> {
+    match (a.try_into(), b.try_into()) {
+        (Ok(a), Ok(b)) => Ok(simd::shared(a, b)),
+        _ => Err(PyValueError::new_err("both rows must have 256 bytes")),
+    }
 }
 
 #[pyfunction]
@@ -195,6 +168,8 @@ fn _fastscan(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(alike_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(join_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(oph_sketch, m)?)?;
+    m.add_function(wrap_pyfunction!(oph_set, m)?)?;
+    m.add_function(wrap_pyfunction!(shared_bits, m)?)?;
     m.add_function(wrap_pyfunction!(scan_code_clones, m)?)?;
     Ok(())
 }
