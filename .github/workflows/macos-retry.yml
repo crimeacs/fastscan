@@ -1,8 +1,8 @@
 name: macos-retry
-# Runs the macOS tests again if no machine was free for them. Tests that ran and failed are left as they are.
+# Runs macOS tests and releases again if no machine was free for them. Jobs that ran and failed are left as they are.
 on:
   workflow_run:
-    workflows: [macos]
+    workflows: [macos, release]
     types: [completed]
 permissions:
   actions: write

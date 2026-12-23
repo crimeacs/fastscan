@@ -17,7 +17,7 @@ const TARGETS = {
   "linux-arm64": "aarch64-unknown-linux-musl",
   "win32-x64": "x86_64-pc-windows-msvc",
 };
-const COMMANDS = new Set(["clones", "jscpd", "dedup", "alike", "pairs", "fingerprint", "search", "hook", "help", "version"]);
+const COMMANDS = new Set(["clones", "jscpd", "dedup", "alike", "pairs", "fingerprint", "search", "hook", "pmdm-lint", "discover", "studio", "help", "version"]);
 
 function fail(message) {
   console.error(`fastscan: ${message}`);
