@@ -1,4 +1,6 @@
 target/
 
-# The film is an asset of the GitHub release, not of the repository.
+# The films are assets of the GitHub release, not of the repository.
+video/**/*.mp4
 video/*.mp4
+video/**/*.wav
