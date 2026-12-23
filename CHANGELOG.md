@@ -18,9 +18,9 @@
   active-row-only rank transposition (`seeds::ranks_indexed`), zero-copy virtual concatenation in `cross` (saving
   `256 * (M + N)` bytes), direct bucket scatter without an intermediate `kept` buffer, and wave-by-wave seed
   compaction.
-- GitHub Actions `test` and `release` workflows run macOS jobs on `macos-15-intel` (cross-compiling
-  `aarch64-apple-darwin` and `universal2` Python wheels plus source `sdist`) so CI and releases no longer stall or
-  time out in GitHub's congested `macos-latest` arm64 runner queue.
+- GitHub Actions `test` and `release` workflows consolidate all Darwin builds (`aarch64` + `x86_64` binaries and
+  `universal2` Python wheels, plus source `sdist`) onto a single `macos-latest` runner with a 60-minute queue window
+  so CI and releases no longer time out or starve under concurrent hosted macOS runner caps.
 
 ## 0.3.0 (2026-12-23)
 

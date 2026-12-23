@@ -22,15 +22,11 @@ jobs:
     needs: versions
     name: binary (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            target: aarch64-apple-darwin
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
           - os: ubuntu-24.04-arm
@@ -71,7 +67,7 @@ jobs:
     needs: versions
     name: python wheel (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -79,19 +75,12 @@ jobs:
           # Wheels built on an older Ubuntu also run on older systems.
           - label: ubuntu-x86_64
             os: ubuntu-22.04
-            args: --release --out dist --interpreter python
             sdist: true
           - label: ubuntu-arm64
             os: ubuntu-22.04-arm
-            args: --release --out dist --interpreter python
-            sdist: false
-          - label: macos-universal2
-            os: macos-15-intel
-            args: --release --out dist --interpreter python --target universal2-apple-darwin
             sdist: false
           - label: windows-x86_64
             os: windows-latest
-            args: --release --out dist --interpreter python
             sdist: false
     steps:
       - uses: actions/checkout@v5
@@ -100,17 +89,13 @@ jobs:
           python-version: "3.12"
       - name: Install stable Rust toolchain
         run: |
-          if [ "${{ runner.os }}" = "macOS" ]; then
-            rustup toolchain install stable --profile minimal --target aarch64-apple-darwin x86_64-apple-darwin
-          else
-            rustup toolchain install stable --profile minimal
-          fi
+          rustup toolchain install stable --profile minimal
           rustup default stable
       - uses: PyO3/maturin-action@v1
         with:
           working-directory: python
           command: build
-          args: ${{ matrix.args }}
+          args: --release --out dist --interpreter python
       - name: Build sdist
         if: matrix.sdist
         uses: PyO3/maturin-action@v1
@@ -123,9 +108,46 @@ jobs:
           name: wheels-${{ matrix.label }}
           path: python/dist/*
 
+  macos-all:
+    # Build both Darwin CLI binaries (aarch64 + x86_64) and the universal2 macOS Python wheel in ONE macOS runner
+    # instead of acquiring 3 separate hosted macOS VMs concurrently.
+    needs: versions
+    name: macos binaries & universal2 wheel
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install stable Rust toolchain with both Darwin targets
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin --target x86_64-apple-darwin
+          rustup default stable
+      - name: Build and package Darwin binaries
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked --target "$target"
+            tar -C "target/$target/release" -czf "fastscan-$target.tar.gz" fastscan
+            shasum -a 256 "fastscan-$target.tar.gz" > "fastscan-$target.tar.gz.sha256"
+          done
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: python
+          command: build
+          args: --release --out dist --interpreter python --target universal2-apple-darwin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-binaries
+          path: fastscan-*-apple-darwin.*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-macos-universal2
+          path: python/dist/*
+
   publish-github-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [binaries, python-wheels]
+    needs: [binaries, python-wheels, macos-all]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
