@@ -13,20 +13,21 @@ nobody was looking for.
 
 ## What it has found
 
-**Papers with the wrong abstract.** Scanning all 29.03 million abstracted PubMed records, 421.4 trillion pairs, in
-274 seconds out-of-core found 507 live papers displaying another paper's abstract, with 268 of 379 MEDLINE records
-carrying poisoned MeSH headings. A [review of gestational diabetes](https://pubmed.ncbi.nlm.nih.gov/38736131/) has
-an abstract about a skin disease, and is indexed under it; two *American Journal of Managed Care* records
+**Papers with the wrong abstract.** Among all 29.03 million abstracted PubMed records, 421.4 trillion pairs
+compared in 274 seconds out of core, 507 papers carry the abstract of another paper, and 268 of them also carry
+MeSH headings taken from it. A [review of gestational diabetes](https://pubmed.ncbi.nlm.nih.gov/38736131/) has an
+abstract about a skin disease, and is indexed under it. Of eight checked again on 23 December 2026, all eight were
+still so. Two *American Journal of Managed Care* records
 ([40560638](https://pubmed.ncbi.nlm.nih.gov/40560638/) and [38912952](https://pubmed.ncbi.nlm.nih.gov/38912952/))
-were fixed live on PubMed within 26 minutes of our report on 23 December 2026. `fastscan pmdm-lint` catches such
-carry-overs in JATS and PubMed XML before upload. ([Full census](https://gist.github.com/crimeacs/fd9e28beb54977e0046efac8b2983398))
+had their abstracts corrected within half an hour of a report to the journal, though their MeSH headings still come
+from the other paper. `fastscan pmdm-lint` finds such carry-overs in JATS and PubMed XML before they are deposited.
+([Census of all 507](https://gist.github.com/crimeacs/fd9e28beb54977e0046efac8b2983398))
 
-**Uncharacterized proteins and drug unit errors.** Across 533.9 thousand reviewed Swiss-Prot proteins against
-153.65 million unreviewed TrEMBL records (76.3 trillion cross-pairs), it rescued 44,292 dark-matter proteins and
-flagged 304 cross-kingdom genome-sequencing contaminants ([Atlas](https://gist.github.com/crimeacs/706272c41349c4d47a924a2320685335)).
-Across 24.53 million ChEMBL 37 bioactivities (426.6 billion intra-assay pairs in 1.58 s), it isolated 38 whole-assay
-1,000x (`uM <-> nM`) unit inversions, 13,140 unit-clean activity cliffs, and 28 clinical-stage sub-10-nM human
-drug-repurposing leads ([Dossier](https://github.com/crimeacs/clinical-sub10nm-repurposing-28)).
+**Proteins with no name.** Comparing 533.9 thousand named reviewed Swiss-Prot proteins with 153.65 million
+unreviewed TrEMBL records, 76.3 trillion pairs, found 44,292 proteins called "uncharacterized" that match a named
+one, 5,272 of them in every amino acid, and 377 records whose closest match is in another kingdom of life, which is
+what contamination of a sequenced genome looks like.
+([Atlas](https://gist.github.com/crimeacs/706272c41349c4d47a924a2320685335))
 
 **Bugs in code that was fixed only once.** Where a block has a near-copy, a difference between the two is often a
 fix that one of them never got. Reading such differences led to eight pull requests, which their maintainers have
