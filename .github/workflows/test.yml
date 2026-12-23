@@ -46,9 +46,11 @@ jobs:
       - run: python3 .github/check_versions.py
 
   python:
-    runs-on: ubuntu-latest
+    # The newest Ubuntu has no Python 3.9.
+    runs-on: ubuntu-22.04
     timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.9", "3.13"]
     steps:
@@ -64,7 +66,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - run: node --test npm/
+      - run: node --test npm/test.js
 
   action:
     runs-on: ubuntu-latest
