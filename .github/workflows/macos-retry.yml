@@ -1,0 +1,22 @@
+name: macos-retry
+# Runs the macOS tests again if no machine was free for them. Tests that ran and failed are left as they are.
+on:
+  workflow_run:
+    workflows: [macos]
+    types: [completed]
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+        run: |
+          # A job that never got a machine is cancelled without a single step.
+          waiting=$(gh api "$RUN/jobs" --jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length')
+          if [ "$waiting" -gt 0 ]; then gh api -X POST "$RUN/rerun-failed-jobs"; fi

@@ -1,15 +1,38 @@
-# fastscan
+<h1 align="center">
+  <img src="docs/assets/banner.png" width="100%" alt="fastscan: finds everything that occurs twice. Below, the fingerprints of two recordings from Mars, with the 169 of 200 bits that they share in blue.">
+</h1>
 
-[![CI](https://github.com/crimeacs/fastscan/actions/workflows/test.yml/badge.svg)](https://github.com/crimeacs/fastscan/actions/workflows/test.yml)
-[![Crates.io](https://img.shields.io/crates/v/fastscan-cli.svg)](https://crates.io/crates/fastscan-cli)
-[![PyPI](https://img.shields.io/pypi/v/fastscan.svg)](https://pypi.org/project/fastscan/)
-[![npm](https://img.shields.io/npm/v/fastscan-clones.svg)](https://www.npmjs.com/package/fastscan-clones)
+<p align="center">
+  <a href="https://github.com/crimeacs/fastscan/actions/workflows/test.yml"><img src="https://github.com/crimeacs/fastscan/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://crates.io/crates/fastscan-cli"><img src="https://img.shields.io/crates/v/fastscan-cli.svg" alt="crates.io"></a>
+  <a href="https://pypi.org/project/fastscan/"><img src="https://img.shields.io/pypi/v/fastscan.svg" alt="PyPI"></a>
+  <a href="https://www.npmjs.com/package/fastscan-clones"><img src="https://img.shields.io/npm/v/fastscan-clones.svg" alt="npm"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#repeated-code">Code</a> ·
+  <a href="#near-duplicates-in-datasets">Datasets</a> ·
+  <a href="#recordings-and-molecules">Recordings and molecules</a> ·
+  <a href="#from-rust">Rust</a> ·
+  <a href="#how-fast">Speed</a> ·
+  <a href="#how-it-works">How it works</a>
+</p>
 
 **Finds everything that occurs twice.** Give it a codebase, a dataset, a list of molecules or a day of ground
 motion, and it finds all similar pairs in seconds, without a query, a template or a model.
 
 Most searches need to know what to look for. When you can compare everything with everything, you can find what
 nobody was looking for.
+
+| Compared | Pairs | Time | Found |
+|---|---:|---:|---|
+| All abstracted papers in PubMed | 421.4 trillion | 274 s | 507 papers with the abstract of another |
+| 2.9 million molecules in ChEMBL 37 | 4.2 trillion | 9 s | 4.5 million similar pairs |
+| 21 hours of ground motion | 2.8 billion | 0.04 s | the earthquakes that repeat |
+
+On one Apple M5 Max. [More measurements](#how-fast)
 
 ## What it has found
 

@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>fastscan banner</title>
+<!-- The source of banner.png: a screenshot of this page at 1280 x 640 and twice the pixels, with the Inter fonts installed.
+     The dots are the real fingerprints of two events recorded on Mars, from video/data.js. -->
+<style>
+body{margin:0;width:1280px;height:640px;background:#170E0C;color:#FCEFE0;font-family:Inter,sans-serif;position:relative;overflow:hidden}
+body>*{position:absolute;margin:0;left:72px;white-space:nowrap}
+h1{font:800 132px/1 "Inter Display",Inter,sans-serif;letter-spacing:-2px;top:44px;left:66px}
+.tag{font-size:45px;font-weight:500;top:192px;letter-spacing:-1px}
+canvas{top:328px}
+.cap{font-size:28px;top:574px;color:#D9C6B6}
+b{color:#8FDBFA;font-weight:700}
+.year{font-size:28px;font-weight:600;color:#E2602F;top:284px}
+</style>
+<h1>fastscan</h1>
+<p class="tag">Finds everything that occurs twice.</p>
+<p class="year">Mars, 2019</p><p class="year" style="left:688px">Mars, 2021</p>
+<canvas id="c" width="2272" height="448" style="width:1136px;height:224px"></canvas>
+<p class="cap">Two recordings as 2,048 bits each. <b>Blue: <span id="n"></span> of the <span id="of"></span> that are set are the same.</b></p>
+<script src="../../video/data.js"></script>
+<script>
+const { A, B } = window.DATA, a = new Set(A.bits), b = new Set(B.bits), both = A.bits.filter(x => b.has(x));
+document.getElementById('n').textContent = both.length; document.getElementById('of').textContent = a.size;
+const g = document.getElementById('c').getContext('2d');
+g.scale(2, 2);
+[[a, 0], [b, 616]].forEach(([set, x]) => {
+  // 64 x 32 cells, drawn as in the film: the two halves of the bits side by side
+  for (let i = 0; i < 2048; i++) {
+    const col = i < 1024 ? i % 32 : 32 + i % 32, row = (i >> 5) % 32;
+    g.fillStyle = !set.has(i) ? '#2A1C18' : a.has(i) && b.has(i) ? '#8FDBFA' : '#E2602F';
+    g.fillRect(x + col * 8.125, row * 7, 6.6, 5.6);
+  }
+});
+</script>
