@@ -1,15 +1,15 @@
 [package]
 name = "fastscan"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Finds every pair of similar fingerprints: earthquakes, whale song, molecules and other repeating signals"
+description = "Sub-second near-duplicate code clone detector, million-doc JSONL fuzzy deduplicator, and billion-pair binary/Tanimoto similarity search"
 license = "Apache-2.0"
 repository = "https://github.com/crimeacs/fastscan"
-keywords = ["similarity", "join", "minhash", "seismology", "bioacoustics"]
-categories = ["science", "algorithms", "command-line-utilities"]
-exclude = ["eval", "bench", ".github"]
-publish = false
+keywords = ["deduplication", "code-clones", "minhash", "similarity", "cheminformatics"]
+categories = ["command-line-utilities", "development-tools", "algorithms", "science"]
+exclude = ["eval", "bench", ".github", "python", "npm", "integrations", "viz"]
+publish = true
 
 [profile.release]
 opt-level = 3

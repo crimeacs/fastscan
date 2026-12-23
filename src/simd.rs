@@ -12,7 +12,15 @@ pub fn shared(a: &[u8; 256], b: &[u8; 256]) -> u32 {
         let four = |k: usize| vaddq_u8(vaddq_u8(one(k), one(k + 1)), vaddq_u8(one(k + 2), one(k + 3)));
         vaddlvq_u8(vaddq_u8(vaddq_u8(four(0), four(4)), vaddq_u8(four(8), four(12)))) as u32
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 availability checked above, and all 8 x 32-byte loads stay inside 256 bytes.
+            return unsafe { x86_avx2::shared(a, b) };
+        }
+        a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0).map(|(a, b)| (u64::from_ne_bytes(*a) & u64::from_ne_bytes(*b)).count_ones()).sum()
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0).map(|(a, b)| (u64::from_ne_bytes(*a) & u64::from_ne_bytes(*b)).count_ones()).sum()
 }
 
@@ -60,8 +68,19 @@ impl Fold {
     /// Bits that differ.
     #[inline(always)]
     pub fn differ(&self, other: &Self) -> u32 {
-        let ([a, b], [c, d]) = (self.halves(), other.halves());
-        differ(&a, &c) + differ(&b, &d)
+        #[cfg(target_arch = "aarch64")]
+        // SAFETY: Fold holds 64 bytes, and NEON is always present on aarch64.
+        unsafe {
+            use std::arch::aarch64::*;
+            let (pa, pb) = (self.0.as_ptr().cast::<u8>(), other.0.as_ptr().cast::<u8>());
+            let one = |k: usize| vcntq_u8(veorq_u8(vld1q_u8(pa.add(16 * k)), vld1q_u8(pb.add(16 * k))));
+            vaddlvq_u8(vaddq_u8(vaddq_u8(one(0), one(1)), vaddq_u8(one(2), one(3)))) as u32
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        {
+            let ([a, b], [c, d]) = (self.halves(), other.halves());
+            differ(&a, &c) + differ(&b, &d)
+        }
     }
 }
 
@@ -97,7 +116,22 @@ pub fn close(own: &Half, others: &[Half; 8], place: u32, first: u32, size: usize
         vst2q_u32(kept.as_mut_ptr().add(4).cast(), uint32x4x2_t(place, vaddw_high_u16(first, places)));
         ONES[mask as usize] as usize
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 checked above; arrays have valid bounds.
+            return unsafe { x86_avx2::close(own, others, place, first, size, most, kept) };
+        }
+        let mut count = 0;
+        for (k, other) in others.iter().enumerate().take(size) {
+            if differ(own, other) <= most {
+                kept[count] = [place, first + k as u32];
+                count += 1;
+            }
+        }
+        count
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     {
         let mut count = 0;
         for (k, other) in others.iter().enumerate().take(size) {
@@ -212,7 +246,18 @@ fn turn(rows: &[[u8; 256]; GROUP], columns: &mut [u128; 2048]) {
             }
         }
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 checked above; 128 x 256B rows transpose into 2048 x u128 columns.
+            unsafe { x86_avx2::turn(rows, columns) };
+            return;
+        }
+        for (bit, column) in columns.iter_mut().enumerate() {
+            *column = rows.iter().rev().fold(0, |column, row| column << 1 | (row[bit / 8] >> (bit % 8) & 1) as u128);
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     for (bit, column) in columns.iter_mut().enumerate() {
         *column = rows.iter().rev().fold(0, |column, row| column << 1 | (row[bit / 8] >> (bit % 8) & 1) as u128);
     }
@@ -259,7 +304,20 @@ pub fn ranks(columns: &[u128; 2048], lane: &[u16], wide: usize, ranks: &mut [u8;
             vst1q_u8(ranks.as_mut_ptr().add(16 * part), sum);
         }
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 checked above; modulus keeps column loads < 2048.
+            unsafe { x86_avx2::ranks(columns, lane, wide, ranks) };
+            return;
+        }
+        ranks.fill(RANKS as u8);
+        for (place, bits) in lane.chunks_exact(wide).enumerate().rev() {
+            let any = bits.iter().fold(0, |any, &bit| any | columns[bit as usize % 2048]);
+            ranks.iter_mut().enumerate().filter(|(r, _)| any >> r & 1 == 1).for_each(|(_, rank)| *rank = place as u8);
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
     {
         ranks.fill(RANKS as u8);
         for (place, bits) in lane.chunks_exact(wide).enumerate().rev() {
@@ -304,6 +362,103 @@ pub fn buckets(ranks: [&[u8; 64]; 5], buckets: &mut [u16; 64]) -> u64 {
         buckets[k] = (a | b << 5 | c << 10).wrapping_mul(MIX[0]).wrapping_add((d | e << 5).wrapping_mul(MIX[1]));
         mask | ((a + b + c + d + e < RANKS as u16) as u64) << k
     })
+}
+
+#[cfg(target_arch = "x86_64")]
+mod x86_avx2 {
+    use super::{GROUP, Half, RANKS};
+    use std::arch::x86_64::*;
+
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    unsafe fn popcnt256(v: __m256i) -> __m256i {
+        let lut = _mm256_setr_epi8(
+            0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4,
+            0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4,
+        );
+        let low_mask = _mm256_set1_epi8(0x0f);
+        let lo = _mm256_and_si256(v, low_mask);
+        let hi = _mm256_and_si256(_mm256_srli_epi16(v, 4), low_mask);
+        _mm256_add_epi8(_mm256_shuffle_epi8(lut, lo), _mm256_shuffle_epi8(lut, hi))
+    }
+
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    unsafe fn hsum_bytes(v: __m256i) -> u32 {
+        let sad = _mm256_sad_epu8(v, _mm256_setzero_si256());
+        let lo = _mm256_castsi256_si128(sad);
+        let hi = _mm256_extracti128_si256(sad, 1);
+        let s = _mm_add_epi64(lo, hi);
+        (_mm_cvtsi128_si64(s) + _mm_extract_epi64(s, 1)) as u32
+    }
+
+    #[target_feature(enable = "avx2")]
+    pub unsafe fn shared(a: &[u8; 256], b: &[u8; 256]) -> u32 {
+        unsafe {
+            let mut acc = _mm256_setzero_si256();
+            for k in 0..8 {
+                let va = _mm256_loadu_si256(a.as_ptr().add(32 * k).cast());
+                let vb = _mm256_loadu_si256(b.as_ptr().add(32 * k).cast());
+                acc = _mm256_add_epi8(acc, popcnt256(_mm256_and_si256(va, vb)));
+            }
+            hsum_bytes(acc)
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    pub unsafe fn close(own: &Half, others: &[Half; 8], place: u32, first: u32, size: usize, most: u32, kept: &mut [[u32; 2]; 8]) -> usize {
+        unsafe {
+            let vown = _mm256_loadu_si256(own.as_ptr().cast());
+            let mut count = 0;
+            for k in 0..size.min(8) {
+                let voth = _mm256_loadu_si256(others.as_ptr().add(k).cast());
+                let diff = hsum_bytes(popcnt256(_mm256_xor_si256(vown, voth)));
+                if diff <= most {
+                    kept[count] = [place, first + k as u32];
+                    count += 1;
+                }
+            }
+            count
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    pub unsafe fn turn(rows: &[[u8; 256]; GROUP], columns: &mut [u128; 2048]) {
+        unsafe {
+            for byte in 0..256 {
+                let mut masks = [[0u32; 8]; 4];
+                for set in 0..4 {
+                    let base = set * 32;
+                    let gathered: [u8; 32] = std::array::from_fn(|r| rows[base + r][byte]);
+                    let mut v = _mm256_loadu_si256(gathered.as_ptr().cast());
+                    // MSB (bit 7) is extracted first by movemask; shifting left by 1 advances 7 -> 0.
+                    for bit in (0..8).rev() {
+                        masks[set][bit] = _mm256_movemask_epi8(v) as u32;
+                        v = _mm256_add_epi8(v, v);
+                    }
+                }
+                for bit in 0..8 {
+                    columns[byte * 8 + bit] = (masks[0][bit] as u128)
+                        | ((masks[1][bit] as u128) << 32)
+                        | ((masks[2][bit] as u128) << 64)
+                        | ((masks[3][bit] as u128) << 96);
+                }
+            }
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    pub unsafe fn ranks(columns: &[u128; 2048], lane: &[u16], wide: usize, out: &mut [u8; GROUP]) {
+        out.fill(RANKS as u8);
+        for (place, bits) in lane.chunks_exact(wide).enumerate().rev() {
+            let mut any = bits.iter().fold(0u128, |acc, &bit| acc | columns[bit as usize % 2048]);
+            while any != 0 {
+                let r = any.trailing_zeros() as usize;
+                out[r] = place as u8;
+                any &= any - 1;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

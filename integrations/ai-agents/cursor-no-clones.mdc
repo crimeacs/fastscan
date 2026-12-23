@@ -1,0 +1,13 @@
+---
+description: Prevent AI code duplication and Type-3 reimplementations across the monorepo using fastscan
+globs: ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.py", "**/*.rs", "**/*.go", "**/*.java", "**/*.cpp"]
+alwaysApply: true
+---
+
+After writing or refactoring functions longer than 10 lines, run:
+
+```sh
+fastscan jscpd . --min-lines 10 --min-tokens 55 --similarity 0.72 --reporters ai
+```
+
+It finishes in ~20-50 ms across million-line repositories and flags Type-1, Type-2 (renamed variables), and Type-3 (slightly mutated/reimplemented) clones. Consolidate flagged `CLONE` blocks into shared modules instead of duplicating logic.

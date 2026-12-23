@@ -41,11 +41,20 @@ struct Chunk {
     ranks: Vec<[u8; CHUNK]>,
 }
 
+static ZERO_RANK_CHUNK: [u8; CHUNK] = [0; CHUNK];
+
 impl Chunk {
     /// The ranks that a table joins. Lane `q` is one of SIDE, on a line whose slope depends on the
     /// table.
-    fn lanes(&self, table: usize) -> [&[u8; CHUNK]; JOINED] {
-        std::array::from_fn(|q| &self.ranks[q * SIDE + (table + table / SIDE * q) % SIDE])
+    fn lanes(&self, table: usize, three_lanes: bool) -> [&[u8; CHUNK]; JOINED] {
+        if three_lanes {
+            let l0 = &self.ranks[(table) % SIDE];
+            let l1 = &self.ranks[SIDE + (table + table / SIDE) % SIDE];
+            let l2 = &self.ranks[2 * SIDE + (table + (table / SIDE) * 2 + table / (SIDE * SIDE)) % SIDE];
+            [l0, l1, l2, &ZERO_RANK_CHUNK, &ZERO_RANK_CHUNK]
+        } else {
+            std::array::from_fn(|q| &self.ranks[q * SIDE + (table + table / SIDE * q) % SIDE])
+        }
     }
 }
 
@@ -86,6 +95,12 @@ pub struct Rule<L> {
     pub limits: L,
     /// Rows `i` per list of seeds.
     pub span: usize,
+}
+
+/// Pairs of bucket mates in these `tables` that `rule` lets through, joining 3 lanes instead of 5
+/// for low-Jaccard unordered searches (`least < 0.48`) where 5-lane collision rates fall as `T^5`.
+pub fn seeds_3lane(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
+    seeds_inner(ranks, folds, tables, rule, true, threads)
 }
 
 /// Pairs `i < j`, in groups of `span` rows `i`, and where each group ends. A pair is one number: `j`
@@ -173,11 +188,15 @@ struct Work {
 
 /// Pairs of bucket mates in these `tables` that `rule` lets through.
 pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
+    seeds_inner(ranks, folds, tables, rule, false, threads)
+}
+
+fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, three_lanes: bool, threads: usize) -> Vec<Seeds> {
     let state = || Work { entries: vec![0; folds.len() + 64], sizes: vec![0; WAYS * simd::BUCKETS], numbers: vec![0; simd::BUCKETS], kept: Vec::new(), rows: Vec::new(), ends: Vec::new(), halves: Default::default(), mates: Vec::new(), pairs: Vec::new(), found: 0 };
     par::jobs(tables.len().div_ceil(FEW), threads, state, |work, job| {
         let mut out = Vec::new();
         for table in tables.clone().skip(job * FEW).take(FEW) {
-            work.buckets(ranks, table, rule.bucket);
+            work.buckets(ranks, table, rule.bucket, three_lanes);
             let mut first = 0;
             for bucket in 0..work.ends.len() {
                 let end = work.ends[bucket] as usize;
@@ -224,15 +243,15 @@ pub fn starts(counts: &mut [u32]) {
 
 impl Work {
     /// Lists the rows of every bucket with at least `least` entries, in order.
-    fn buckets(&mut self, ranks: &Ranks, table: usize, least: u32) {
+    fn buckets(&mut self, ranks: &Ranks, table: usize, least: u32, three_lanes: bool) {
         self.sizes.fill(0);
         let mut size = 0;
         let ends: Vec<usize> = ranks.0.iter().enumerate().map(|(at, chunk)| {
             // The processor guesses reads inside a lane, but not the way to the next chunk.
             if let Some(next) = ranks.0.get(at + 1) {
-                next.lanes(table).iter().for_each(|ranks| ranks[..next.rows.len()].chunks(64).for_each(|line| simd::prefetch(&line[0])));
+                next.lanes(table, three_lanes).iter().for_each(|ranks| ranks[..next.rows.len()].chunks(64).for_each(|line| simd::prefetch(&line[0])));
             }
-            size += self.enter(chunk, table, size);
+            size += self.enter(chunk, table, size, three_lanes);
             size
         }).collect();
         let count = self.number(least);
@@ -277,8 +296,8 @@ impl Work {
     }
 
     /// Enters the rows of one chunk whose ranks in the table have a small sum, and returns their number.
-    fn enter(&mut self, chunk: &Chunk, table: usize, start: usize) -> usize {
-        let ranks = chunk.lanes(table).map(|ranks| ranks.as_chunks().0);
+    fn enter(&mut self, chunk: &Chunk, table: usize, start: usize, three_lanes: bool) -> usize {
+        let ranks = chunk.lanes(table, three_lanes).map(|ranks| ranks.as_chunks().0);
         let sizes: &mut [u8; WAYS * simd::BUCKETS] = self.sizes.as_mut_slice().try_into().unwrap();
         let mut size = 0;
         for w in 0..chunk.rows.len().div_ceil(64) {

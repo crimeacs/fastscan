@@ -1,0 +1,27 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "fastscan"
+version = "0.2.0"
+description = "Sub-second fuzzy text deduplication, Type-3 code clone detection, and billion-pair binary/Tanimoto similarity search (drop-in for datasketch, SemHash, text-dedup, FPSim2)"
+readme = "../README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+keywords = ["deduplication", "minhash", "lsh", "similarity", "clones", "cheminformatics", "tanimoto", "llm"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[tool.maturin]
+python-source = "python"
+module-name = "fastscan._fastscan"
+strip = true

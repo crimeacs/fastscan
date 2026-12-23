@@ -1,0 +1,28 @@
+{
+  "name": "fastscan-clones",
+  "version": "0.2.0",
+  "description": "25ms Type-1/2/3 & AI-generated code clone detector for monorepos (178x faster jscpd / SourcererCC drop-in, zero dependencies)",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/crimeacs/fastscan.git"
+  },
+  "bin": {
+    "fastscan": "bin/fastscan.js",
+    "fastscan-clones": "bin/fastscan.js"
+  },
+  "keywords": [
+    "code-clones",
+    "duplication",
+    "jscpd",
+    "linter",
+    "monorepo",
+    "ai-code",
+    "static-analysis",
+    "sarif",
+    "rust"
+  ],
+  "engines": {
+    "node": ">=16"
+  }
+}

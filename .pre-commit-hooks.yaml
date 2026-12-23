@@ -1,0 +1,6 @@
+- id: fastscan-clones
+  name: fastscan code clone & AI duplication check
+  description: Sub-second Type-1/2/3 near-duplicate code detector (zero dependencies).
+  entry: fastscan clones . --min-lines 10 --min-tokens 55 --similarity 0.72
+  language: rust
+  pass_filenames: false

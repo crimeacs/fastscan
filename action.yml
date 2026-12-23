@@ -1,0 +1,91 @@
+name: "fastscan — Code Clones & Dataset Dedup"
+description: "Sub-second Type-1/2/3 & AI-generated code clone detector (jscpd drop-in with SARIF) and million-doc/sec JSONL deduplicator."
+author: "fastscan contributors"
+branding:
+  icon: "zap"
+  color: "orange"
+
+inputs:
+  path:
+    description: "Directory or files to scan for code clones"
+    required: false
+    default: "."
+  min-lines:
+    description: "Minimum lines for a clone match"
+    required: false
+    default: "8"
+  min-tokens:
+    description: "Minimum structural tokens for a clone window"
+    required: false
+    default: "50"
+  similarity:
+    description: "Structural Jaccard similarity threshold in (0.35..1.0); 0.70 catches Type-3 AI clones"
+    required: false
+    default: "0.70"
+  threshold:
+    description: "Maximum allowed duplicated line percentage before failing CI (omit to report without failing)"
+    required: false
+    default: ""
+  against:
+    description: "Optional base directory to cross-check against (PR diff mode)"
+    required: false
+    default: ""
+  sarif-output:
+    description: "Path to write SARIF v2.1.0 report for GitHub Code Scanning"
+    required: false
+    default: "fastscan-clones.sarif"
+
+outputs:
+  sarif-file:
+    description: "Generated SARIF v2.1.0 report file path"
+    value: ${{ steps.scan.outputs.sarif_file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install or build fastscan
+      shell: bash
+      run: |
+        set -euo pipefail
+        BIN_DIR="${RUNNER_TEMP}/fastscan-bin"
+        mkdir -p "$BIN_DIR"
+        OS="$(uname -s)"
+        ARCH="$(uname -m)"
+        TARGET=""
+        if [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then TARGET="x86_64-unknown-linux-musl"; fi
+        if [ "$OS" = "Linux" ] && [ "$ARCH" = "aarch64" ]; then TARGET="aarch64-unknown-linux-musl"; fi
+        if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then TARGET="aarch64-apple-darwin"; fi
+        if [ "$OS" = "Darwin" ] && [ "$ARCH" = "x86_64" ]; then TARGET="x86_64-apple-darwin"; fi
+
+        DOWNLOADED=0
+        if [ -n "$TARGET" ]; then
+          URL="https://github.com/crimeacs/fastscan/releases/latest/download/fastscan-${TARGET}.tar.gz"
+          if curl -fsSL "$URL" -o "$BIN_DIR/fastscan.tar.gz" 2>/dev/null; then
+            tar -xzf "$BIN_DIR/fastscan.tar.gz" -C "$BIN_DIR"
+            chmod +x "$BIN_DIR/fastscan"
+            DOWNLOADED=1
+          fi
+        fi
+        if [ "$DOWNLOADED" -eq 0 ]; then
+          cargo build --release --manifest-path "${GITHUB_ACTION_PATH}/Cargo.toml"
+          cp "${GITHUB_ACTION_PATH}/target/release/fastscan" "$BIN_DIR/fastscan"
+        fi
+        echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+    - name: Run fastscan clones
+      id: scan
+      shell: bash
+      run: |
+        set -euo pipefail
+        ARGS=("${{ inputs.path }}" --min-lines "${{ inputs.min-lines }}" --min-tokens "${{ inputs.min-tokens }}" --similarity "${{ inputs.similarity }}")
+        if [ -n "${{ inputs.against }}" ]; then
+          ARGS+=(--against "${{ inputs.against }}")
+        fi
+        if [ -n "${{ inputs.sarif-output }}" ]; then
+          fastscan clones "${ARGS[@]}" --reporters sarif > "${{ inputs.sarif-output }}"
+          echo "sarif_file=${{ inputs.sarif-output }}" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -n "${{ inputs.threshold }}" ]; then
+          ARGS+=(--threshold "${{ inputs.threshold }}")
+        fi
+        fastscan clones "${ARGS[@]}" --reporters console

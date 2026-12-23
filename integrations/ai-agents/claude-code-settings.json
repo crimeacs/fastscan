@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "fastscan jscpd . --min-lines 10 --min-tokens 55 --similarity 0.72 --reporters ai"
+          }
+        ]
+      }
+    ]
+  }
+}
