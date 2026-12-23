@@ -11,8 +11,8 @@ if grep -q '^\[.*dependencies' "$work/crate/Cargo.toml"; then echo "REJECTED: no
 if [ -e "$work/crate/build.rs" ] || grep -rnE 'std::(fs|process|env|net)|include_bytes|include_str|libc|\.cache' "$work/crate/src/join.rs" "$work/crate/src/search.rs" "$work/crate/src/par.rs" >&2; then echo "REJECTED: join must not touch files, processes or the environment" >&2; exit 1; fi
 exec 9>"$data/lock"
 /usr/bin/perl -e 'use Fcntl ":flock"; open(my $f, ">&=", 9); flock($f, LOCK_EX) or die'
-if ! (cd "$work/crate/eval" && CARGO_TARGET_DIR="$data/target" cargo build --release 2>"$work/log"); then grep -E -A6 '^error' "$work/log" | head -40 >&2; echo "REJECTED: build failed" >&2; exit 1; fi
-cp "$data/target/release/judge" "$work/judge"
+if ! (cd "$work/crate/eval" && CARGO_TARGET_DIR="$data/target" cargo build --release --example judge 2>"$work/log"); then grep -E -A6 '^error' "$work/log" | head -40 >&2; echo "REJECTED: build failed" >&2; exit 1; fi
+cp "$data/target/release/examples/judge" "$work/judge"
 for set in CDY TPC.EHZ GTM.EHZ quiet3 hec3; do line=$("$work/judge" "$data" $set 1); echo "$set (ms, Gcyc, recall, isolated): $line"; done
 low() { echo "$1 $2" | awk '{print ($1<$2)?$1:$2}'; }
 ms=99999999; gcyc=99999999; refms=99999999; refgcyc=99999999

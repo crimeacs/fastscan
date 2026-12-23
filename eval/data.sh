@@ -6,8 +6,8 @@ set -euo pipefail
 home=$(cd "$(dirname "$0")/.." && pwd); data=$HOME/.cache/fastscan; commit=f4d5e39
 mkdir -p "$data/sac"; cd "$data"
 (cd "$home" && CARGO_TARGET_DIR="$data/target" cargo build --release)
-(cd "$home/bench" && CARGO_TARGET_DIR="$data/target" cargo build --release)
-cp target/release/fastscan target/release/bench sac/
+(cd "$home/bench" && CARGO_TARGET_DIR="$data/target" cargo build --release --example bench)
+cp target/release/fastscan target/release/examples/bench sac/
 # station.channel, lowest and highest frequency, file
 while read -r name low high file; do
   [ -s "sac/$name" ] || curl -sfL "https://raw.githubusercontent.com/stanford-futuredata/FAST/$commit/data/waveforms${name%.*}/Deci5.Pick.19991015130000.CI.$name.sac$file" -o "sac/$name"
@@ -31,4 +31,4 @@ for set in CDY TPC.EHZ GTM.EHZ quiet3 hec3 all9; do sac/bench truth $set.fp 115 
 # The join as it was first published here, to compare with on the same machine.
 old=$(mktemp -d "$data/old.XXXXXX"); trap 'rm -rf "$old"' EXIT
 (cd "$home" && git archive e7cd589 src Cargo.toml) | tar -x -C "$old"; cp -R "$home/eval" "$old/"
-(cd "$old/eval" && CARGO_TARGET_DIR="$data/target" cargo build --release); cp target/release/judge reference
+(cd "$old/eval" && CARGO_TARGET_DIR="$data/target" cargo build --release --example judge); cp target/release/examples/judge reference

@@ -31,7 +31,9 @@ Measured on an Apple Silicon laptop (8 threads, 100% verified pairs):
 curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/main/install.sh | sh
 
 # Rust / Cargo (live on crates.io, zero crate dependencies, compiles in ~12s):
-cargo install fastscan-cli
+cargo install --locked fastscan-cli
+# Or build directly from Git:
+cargo install --git https://github.com/crimeacs/fastscan --locked fastscan
 
 # Python 3.9–3.14+ (zero-copy PyO3 abi3 wheels on PyPI):
 pip install fastscan

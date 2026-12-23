@@ -15,7 +15,7 @@ case "${OS}-${ARCH}" in
   Linux-aarch64|Linux-arm64) TARGET="aarch64-unknown-linux-musl" ;;
   *)
     echo "No prebuilt binary for ${OS}-${ARCH}; falling back to cargo install..."
-    exec cargo install --git "https://github.com/${REPO}.git" --locked
+    exec cargo install --git "https://github.com/${REPO}.git" --locked fastscan
     ;;
 esac
 
@@ -30,7 +30,7 @@ if curl -fsSL "$URL" -o "$TMP_DIR/fastscan.tar.gz" 2>/dev/null; then
   install -m 755 "$TMP_DIR/fastscan" "$INSTALL_DIR/fastscan"
 else
   echo "Release tarball not yet published; building from source via cargo (zero dependencies, ~12s)..."
-  cargo install --git "https://github.com/${REPO}.git" --root "$TMP_DIR/cargo" --locked
+  cargo install --git "https://github.com/${REPO}.git" --root "$TMP_DIR/cargo" --locked fastscan
   install -m 755 "$TMP_DIR/cargo/bin/fastscan" "$INSTALL_DIR/fastscan"
 fi
 

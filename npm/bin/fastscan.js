@@ -57,7 +57,7 @@ if (fs.existsSync(binPath)) {
         return fetchUrl(resp.headers.location);
       }
       if (resp.statusCode !== 200) {
-        console.error(`Failed to download ${u} (HTTP ${resp.statusCode}). Install via: cargo install --git https://github.com/${REPO}`);
+        console.error(`Failed to download ${u} (HTTP ${resp.statusCode}). Install via: cargo install --locked fastscan-cli (or cargo install --git https://github.com/${REPO} --locked fastscan)`);
         process.exit(1);
       }
       const out = fs.createWriteStream(tarPath);
