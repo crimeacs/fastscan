@@ -27,7 +27,10 @@ curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/main/install.sh |
 # Rust / Cargo (zero crate dependencies, compiles in ~12s):
 cargo install --git https://github.com/crimeacs/fastscan --locked
 
-# Node / TypeScript monorepos (no install required):
+# Python 3.9–3.14+ (zero-copy PyO3 abi3 wheels on PyPI):
+pip install fastscan
+
+# Node / TypeScript monorepos (live on npm, no install required):
 npx fastscan-clones ./src
 ```
 
@@ -87,7 +90,7 @@ fastscan dedup --path eval.jsonl --against train.clean.jsonl --output eval.clean
 
 ### Python 1-Line Drop-In Shims (`SemHash`, `datasketch`, `FPSim2` / `RDKit` Butina)
 
-Build the zero-copy Python extension locally (`cd python && pip install maturin && maturin develop --release`) or install from wheel:
+Install directly from PyPI (`pip install fastscan` or `uv pip install fastscan`):
 
 ```python
 # 1. Drop-in for SemHash (self-dedup & train-vs-eval cross-dedup):
