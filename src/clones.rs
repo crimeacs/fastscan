@@ -388,10 +388,14 @@ fn collect_files(roots: &[String], extra_ignore: &[String]) -> Vec<(PathBuf, Str
         .map(|p| p.trim().trim_matches('*').trim_matches('/').to_string())
         .filter(|p| !p.is_empty())
         .collect();
-    let is_ignored_path = |p_str: &str, name: &str| -> bool {
-        clean_ignores
-            .iter()
-            .any(|ig| name == ig || p_str.contains(ig.as_str()))
+    let is_ignored_rel = |rel: &Path, name: &str| -> bool {
+        clean_ignores.iter().any(|ig| {
+            if ig.contains('/') {
+                rel.to_string_lossy().replace('\\', "/").contains(ig.as_str())
+            } else {
+                name == ig || rel.components().any(|c| c.as_os_str().to_str() == Some(ig.as_str()))
+            }
+        })
     };
 
     for root_str in roots {
@@ -399,7 +403,8 @@ fn collect_files(roots: &[String], extra_ignore: &[String]) -> Vec<(PathBuf, Str
         if root.is_file() {
             if is_code_file(root) {
                 let rel = root.to_string_lossy().into_owned();
-                if !is_ignored_path(&rel, "") && seen.insert(rel.clone()) {
+                let fname = root.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                if !is_ignored_rel(root, fname) && seen.insert(rel.clone()) {
                     files.push((root.to_path_buf(), rel));
                 }
             }
@@ -428,18 +433,17 @@ fn collect_files(roots: &[String], extra_ignore: &[String]) -> Vec<(PathBuf, Str
                 if any_depth_ignores.contains(name) || (is_root_dir && root_only_ignores.contains(name)) {
                     continue;
                 }
-                let p_lossy = path.to_string_lossy();
-                if is_ignored_path(&p_lossy, name) {
+                let rel = path.strip_prefix(root).unwrap_or(&path);
+                if is_ignored_rel(rel, name) {
                     continue;
                 }
                 if path.is_dir() {
                     stack.push(path);
                 } else if path.is_file() && is_code_file(&path) {
-                    let rel = path.strip_prefix(root).unwrap_or(&path);
                     let disp = if roots.len() == 1 && root_str == "." {
                         rel.to_string_lossy().into_owned()
                     } else {
-                        p_lossy.into_owned()
+                        path.to_string_lossy().into_owned()
                     };
                     if seen.insert(disp.clone()) {
                         files.push((path, disp));
