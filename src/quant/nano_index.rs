@@ -965,7 +965,7 @@ mod tests {
     }
 
     #[test]
-    fn nano_simd_ring_has_100_percent_exact_recall_and_sub_ns_per_pair() {
+    fn nano_simd_ring_has_100_percent_exact_recall() {
         let rows = synthetic_rows(2053); // intentionally non-multiple of 8 + includes empty rows
         let ring = NanoSimdRing::build(rows.as_flattened());
         let mut out = Vec::new();
@@ -987,7 +987,8 @@ mod tests {
             }
         }
 
-        // Verify nanosecond speed on 2,053 rows
+        // How long one query takes, for the record. A bound on it would belong in bench/,
+        // not here: on a shared machine the same code is several times slower.
         let iters = 400usize;
         let t0 = Instant::now();
         let mut acc = 0usize;
@@ -1003,10 +1004,6 @@ mod tests {
             ring.len(),
             ns_per_query,
             ns_per_pair
-        );
-        assert!(
-            ns_per_pair < 5.0,
-            "expected single-digit or sub-ns per pair, got {ns_per_pair}"
         );
     }
 
