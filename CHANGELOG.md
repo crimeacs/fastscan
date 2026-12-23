@@ -1,5 +1,25 @@
 # Changes
 
+## 0.5.0 (2026-12-23)
+
+### Added
+
+- `fastscan discover` finds the repeating moments in one SAC or WAV recording, and their stacks. `fastscan studio` shows
+  them in a browser.
+- `fastscan mars` searches the recordings of the whole NASA InSight mission, 2019 to 2022, and `fastscan mars-density`
+  measures how closely the families it finds repeat.
+- `fastscan quant`, `quant-live` and `coinbase-paper` look for repeating moments in market prices. They are experiments and
+  trade on paper only. If `COINBASE_API_KEY` is set, or is in a `.env` file, `coinbase-paper` uses it to sign in to Coinbase.
+- The library has the modules `atlas`, `discover`, `mars`, `mseed`, `quant` and `studio`.
+
+### Fixed
+
+- npm: `npx fastscan-clones pmdm-lint` ran `clones` in 0.4.0. Version 0.4.1, which was for npm only, had this fix first.
+
+### Changed
+
+- The macOS tests have their own workflow, and are tried again when GitHub has no machine for them.
+
 ## 0.4.0 (2026-12-23)
 
 ### Added

@@ -14,6 +14,7 @@ test("clones is the default command", () => {
   assert.deepStrictEqual(programArgs([]), ["clones"]);
   assert.deepStrictEqual(programArgs(["./src", "--min-lines", "9"]), ["clones", "./src", "--min-lines", "9"]);
   assert.deepStrictEqual(programArgs(["dedup", "a.jsonl"]), ["dedup", "a.jsonl"]);
+  assert.deepStrictEqual(programArgs(["pmdm-lint", "a.xml"]), ["pmdm-lint", "a.xml"]);
   assert.deepStrictEqual(programArgs(["--version"]), ["--version"]);
 });
 
