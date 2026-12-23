@@ -1,5 +1,10 @@
 //! Splits work over threads. Every worker owns a disjoint slice, so no `unsafe` is needed.
 
+/// The number of threads to use where the caller asked for `wanted`, of which 0 means all cores.
+pub fn threads(wanted: usize) -> usize {
+    if wanted > 0 { wanted } else { std::thread::available_parallelism().map_or(8, |count| count.get()) }
+}
+
 /// Calls `work(first_row, rows)` on contiguous groups of `width`-element rows of `data`.
 pub fn rows<T: Send, F>(data: &mut [T], width: usize, threads: usize, work: F)
 where

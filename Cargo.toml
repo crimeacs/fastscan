@@ -1,15 +1,32 @@
 [package]
-name = "fastscan"
-version = "0.2.0"
+# On crates.io, `fastscan` is another project.
+name = "fastscan-cli"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Sub-second near-duplicate code clone detector, million-doc JSONL fuzzy deduplicator, and billion-pair binary/Tanimoto similarity search"
+description = "Finds all similar pairs among millions of items: repeated code, near-duplicate records, molecules and recordings"
 license = "Apache-2.0"
 repository = "https://github.com/crimeacs/fastscan"
 keywords = ["deduplication", "code-clones", "minhash", "similarity", "cheminformatics"]
 categories = ["command-line-utilities", "development-tools", "algorithms", "science"]
-exclude = ["eval", "bench", ".github", "python", "npm", "integrations", "viz"]
+exclude = ["eval", "bench", ".github", "python", "npm", "integrations", "viz", "install.sh", "action.yml"]
 publish = true
+
+[lib]
+name = "fastscan"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fastscan"
+path = "src/main.rs"
+
+[lints.clippy]
+# Indices are clearer where several arrays are walked together.
+needless_range_loop = "allow"
+type_complexity = "allow"
+too_many_arguments = "allow"
+# `as_chunks` would hide the sizes that these loops name.
+chunks_exact_to_as_chunks = "allow"
 
 [profile.release]
 opt-level = 3

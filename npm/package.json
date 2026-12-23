@@ -1,7 +1,7 @@
 {
   "name": "fastscan-clones",
-  "version": "0.2.0",
-  "description": "25ms Type-1/2/3 & AI-generated code clone detector for monorepos (178x faster jscpd / SourcererCC drop-in, zero dependencies)",
+  "version": "0.3.0",
+  "description": "Finds repeated code in a repository, also with other names and changed lines (runs the fastscan program)",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -24,5 +24,11 @@
   ],
   "engines": {
     "node": ">=16"
+  },
+  "files": [
+    "bin"
+  ],
+  "scripts": {
+    "test": "node --test"
   }
 }

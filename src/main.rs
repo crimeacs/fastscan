@@ -1,87 +1,101 @@
-//! fastscan clones [DIR...] [--min-lines 8] [--min-tokens 50] [--similarity 0.7] [--reporters console,json,sarif,ai]
-//! fastscan jscpd [DIR...] [--min-lines 5] [--min-tokens 50] [--threshold MAX_PCT] [--reporters console,json,sarif,ai]
-//! fastscan dedup <IN.jsonl|IN.txt> [OUT.jsonl] [--column text] [--threshold 0.8] [--against REF.jsonl] [--verify]
-//! fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS
-//! fastscan pairs IN.fp OUT_PREFIX LEAST NEAR THREADS
-//! fastscan alike IN.fps OUT.tsv SIMILARITY THREADS
-//! fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]
+//! Command line of fastscan. `USAGE` lists the commands.
 
 use fastscan::alike;
+use fastscan::cli::{self, OrFail, fail};
 use fastscan::clones;
 use fastscan::dedup;
-use fastscan::encode;
 use fastscan::fingerprint;
 use fastscan::join;
+use fastscan::par;
 use fastscan::search;
 
 use std::io::Write;
 use std::time::Instant;
 
 const USAGE: &str = "\
-fastscan — sub-second near-duplicate code clone detector, JSONL deduplicator & binary similarity engine
+fastscan finds all similar pairs among millions of items without comparing them all.
 
-usage:
-  fastscan clones [DIR...] [--min-lines 8] [--min-tokens 50] [--similarity 0.7] [--ignore DIR] [--reporters console,json,sarif,ai]
-  fastscan jscpd [DIR...] [--min-lines 5] [--min-tokens 50] [--threshold MAX_PCT] [--ignore DIR] [--reporters console,json,sarif,ai]
-  fastscan dedup <IN.jsonl|IN.txt> [OUT.jsonl] [--column text] [--threshold 0.8] [--against REF.jsonl] [--verify]
-  fastscan alike IN.fps OUT.tsv SIMILARITY THREADS
-  fastscan pairs IN.fp OUT_PREFIX LEAST NEAR THREADS
+  fastscan clones [PATH...]              repeated code, also with other names and changed lines
+  fastscan jscpd [PATH...]               the same with the options of jscpd
+  fastscan dedup IN.jsonl [OUT.jsonl]    near-duplicate records in a dataset, or shared with another
+  fastscan hook                          for coding agents: checks each edit for repeated code
+
+The first three explain their options with --help. For fingerprints in files:
+
+  fastscan alike IN.fps OUT.tsv SIMILARITY [THREADS]
+  fastscan pairs IN.fp OUT_PREFIX LEAST NEAR [THREADS]
   fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS
   fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]";
 
-/// Names and fingerprints of a chemfp FPS file: lines with a hexadecimal number, a tab and a name.
-/// Native 2,048-bit (512 hex chars) rows are zero-copy decoded; 512/1024/4096-bit rows are adapted via `adapt_sparse_bytes`.
-fn read_fps(path: &str) -> (Vec<String>, Vec<u8>) {
-    let text = std::fs::read(path).expect("input");
-    assert!(!text.starts_with(&[0x1f, 0x8b]), "unpack the file first, for example with gunzip");
-    let (mut names, mut rows) = (Vec::new(), Vec::new());
+/// Names, fingerprints and bytes per fingerprint of a chemfp FPS file, whose lines have a hexadecimal
+/// number, a tab and a name.
+fn read_fps(path: &str) -> (Vec<String>, Vec<u8>, usize) {
+    let text = cli::read(path);
+    if text.starts_with(&[0x1f, 0x8b]) {
+        fail(format_args!("{path} is packed; unpack it first, for example with gunzip"));
+    }
+    let (mut names, mut rows, mut width) = (Vec::new(), Vec::new(), 0);
     for (number, line) in text.split(|&byte| byte == b'\n').enumerate() {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
         if line.is_empty() || line[0] == b'#' {
             continue;
         }
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let bad = |what: &str| -> ! { fail(format_args!("{path}, line {}: {what}", number + 1)) };
         let mut fields = line.split(|&byte| byte == b'\t');
-        let hex = fields.next().unwrap();
-        let digit = |byte: u8| {
-            (byte as char)
-                .to_digit(16)
-                .unwrap_or_else(|| panic!("line {}: not a hexadecimal number", number + 1)) as u8
-        };
-        assert!(
-            hex.len() >= 16 && hex.len().is_multiple_of(2),
-            "line {}: invalid hexadecimal fingerprint",
-            number + 1
-        );
-        if hex.len() == 512 {
-            rows.extend(hex.as_chunks::<2>().0.iter().map(|&[high, low]| digit(high) << 4 | digit(low)));
-        } else {
-            let raw: Vec<u8> = hex.as_chunks::<2>().0.iter().map(|&[high, low]| digit(high) << 4 | digit(low)).collect();
-            rows.extend_from_slice(&encode::adapt_sparse_bytes(&raw));
+        let hex = fields.next().unwrap_or_default();
+        if width == 0 {
+            width = hex.len() / 2;
         }
+        if hex.len() < 16 || hex.len() % 2 != 0 {
+            bad("a fingerprint needs at least 16 hexadecimal digits, and two for each byte");
+        }
+        if hex.len() != 2 * width {
+            bad("this fingerprint has another length than the first one");
+        }
+        let digit = |byte: u8| (byte as char).to_digit(16).unwrap_or_else(|| bad("not a hexadecimal number")) as u8;
+        rows.extend(hex.as_chunks::<2>().0.iter().map(|&[high, low]| digit(high) << 4 | digit(low)));
         names.push(String::from_utf8_lossy(fields.next().unwrap_or_default()).into_owned());
     }
-    (names, rows)
+    (names, rows, width.max(1))
 }
 
 /// Writes records of FAST's pair format to the file name that its scripts expect.
 fn write(prefix: &str, count: usize, records: &[Vec<u32>]) {
     let mut file = std::io::BufWriter::with_capacity(
         1 << 20,
-        std::fs::File::create(format!("{prefix}(0,{count})")).expect("output"),
+        std::fs::File::create(format!("{prefix}(0,{count})")).or_fail(format_args!("cannot write {prefix}(0,{count})")),
     );
     let mut buffer = Vec::new();
     for record in records {
         buffer.clear();
         buffer.extend(record.iter().flat_map(|v| v.to_le_bytes()));
-        file.write_all(&buffer).expect("write");
+        file.write_all(&buffer).or_fail("cannot write the result");
     }
-    file.flush().expect("write");
+    file.flush().or_fail("cannot write the result");
 }
 
+/// Ends quietly when a reader such as `head` closes the pipe, like other command-line programs.
+#[cfg(unix)]
+fn stop_on_closed_pipe() {
+    unsafe extern "C" {
+        fn signal(number: i32, action: usize) -> usize;
+    }
+    const SIGPIPE: i32 = 13;
+    const DEFAULT: usize = 0;
+    // SAFETY: this only restores the default action, before any other thread starts.
+    unsafe { signal(SIGPIPE, DEFAULT) };
+}
+
+#[cfg(not(unix))]
+fn stop_on_closed_pipe() {}
+
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let real = |i: usize| args[i].parse::<f64>().expect("a number");
-    let whole = |i: usize| args[i].parse::<usize>().expect("a whole number");
+    stop_on_closed_pipe();
+    let args: Vec<String> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
+    let real = |i: usize| cli::number::<f64>(&args[i], &format!("argument {}", i - 1));
+    let whole = |i: usize| cli::number::<usize>(&args[i], &format!("argument {}", i - 1));
+    // The number of threads, which may be left out.
+    let threads = |i: usize| par::threads(if i < args.len() { whole(i) } else { 0 });
     let start = Instant::now();
     match (args.get(1).map(String::as_str), args.len()) {
         (Some("--help" | "-h" | "help"), _) => {
@@ -91,11 +105,13 @@ fn main() {
             println!("fastscan {}", env!("CARGO_PKG_VERSION"));
         }
         (Some("fingerprint"), 14) => {
-            let bytes = std::fs::read(&args[2]).expect("input");
+            let bytes = cli::read(&args[2]);
             // SAC: a 632-byte header whose word 79 is the sample count.
             let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+            if bytes.len() < 632 || word(304) != 6 || bytes.len() != 632 + 4 * word(316) as usize {
+                fail(format_args!("{} is not a little-endian SAC file", args[2]));
+            }
             let count = word(316) as usize;
-            assert!(word(304) == 6 && bytes.len() == 632 + 4 * count, "not a little-endian SAC file");
             let x: Vec<f32> = (0..count).map(|i| f32::from_bits(word(632 + 4 * i))).collect();
             let p = fingerprint::Params {
                 rate: real(4),
@@ -110,19 +126,21 @@ fn main() {
                 threads: whole(13),
             };
             let out = fingerprint::fingerprints(&x, &p);
-            std::fs::write(&args[3], &out).expect("output");
+            std::fs::write(&args[3], &out).or_fail(format_args!("cannot write {}", args[3]));
             println!(
                 "fingerprints={} secs={:.3}",
                 out.len() * 4 / (p.rows * p.length),
                 start.elapsed().as_secs_f64()
             );
         }
-        (Some("pairs"), 7) => {
-            let data = std::fs::read(&args[2]).expect("input");
-            assert!(data.len().is_multiple_of(256), "size is not a whole number of 2,048-bit fingerprints");
+        (Some("pairs"), 6 | 7) => {
+            let data = cli::read(&args[2]);
+            if !data.len().is_multiple_of(256) {
+                fail(format_args!("the size of {} is not a whole number of 2,048-bit fingerprints", args[2]));
+            }
             let count = data.len() / 256;
             let read = start.elapsed().as_secs_f64();
-            let mut found = join::join(&data, whole(4) as u32, whole(5) as u32, whole(6));
+            let mut found = join::join(&data, whole(4) as u32, whole(5) as u32, threads(6));
             let searched = start.elapsed().as_secs_f64();
             // A record is a fingerprint, twice the number of its partners, and for each partner its
             // number and the shared bits.
@@ -144,17 +162,19 @@ fn main() {
                 start.elapsed().as_secs_f64()
             );
         }
-        (Some("alike"), 6) => {
-            let (names, rows) = read_fps(&args[2]);
+        (Some("alike"), 5 | 6) => {
+            let least = real(4);
+            cli::check_part(least, "the similarity");
+            let (names, rows, width) = read_fps(&args[2]);
             let read = start.elapsed().as_secs_f64();
-            let mut found = alike::alike(&rows, real(4), whole(5));
+            let mut found = alike::alike_wide(&rows, width, least, threads(5));
             let searched = start.elapsed().as_secs_f64();
             found.sort_unstable_by_key(|pair| (pair.0, pair.1));
-            let mut file = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&args[3]).expect("output"));
+            let mut file = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&args[3]).or_fail(format_args!("cannot write {}", args[3])));
             for (i, j, similarity) in &found {
-                writeln!(file, "{}\t{}\t{similarity:.4}", names[*i as usize], names[*j as usize]).expect("write");
+                writeln!(file, "{}\t{}\t{similarity:.4}", names[*i as usize], names[*j as usize]).or_fail("cannot write the result");
             }
-            file.flush().expect("write");
+            file.flush().or_fail("cannot write the result");
             println!(
                 "n={} pairs={} search={:.3} total={:.3}",
                 names.len(),
@@ -164,7 +184,7 @@ fn main() {
             );
         }
         (Some("search"), 11 | 12) => {
-            let data = std::fs::read(&args[2]).expect("input");
+            let data = cli::read(&args[2]);
             let p = search::Params {
                 bits: whole(4),
                 tables: whole(5),
@@ -174,10 +194,9 @@ fn main() {
                 seed: whole(9) as u32,
                 threads: whole(10),
             };
-            assert!(
-                p.bits.is_multiple_of(8) && data.len().is_multiple_of(p.bits / 8),
-                "size is not a whole number of fingerprints"
-            );
+            if p.bits == 0 || !p.bits.is_multiple_of(8) || !data.len().is_multiple_of(p.bits / 8) {
+                fail(format_args!("the size of {} is not a whole number of fingerprints", args[2]));
+            }
             let count = data.len() / (p.bits / 8);
             let read = start.elapsed().as_secs_f64();
             let keys = search::keys(&data, &p);
@@ -206,6 +225,15 @@ fn main() {
         }
         (Some("dedup"), _) => {
             dedup::run_cli(&args[2..]);
+        }
+        (Some("hook"), 2) => {
+            clones::run_hook();
+        }
+        (Some(command @ ("fingerprint" | "pairs" | "alike" | "search")), _) => {
+            fail(format_args!("wrong number of arguments for {command}\n\n{USAGE}"));
+        }
+        (Some(command), _) => {
+            fail(format_args!("unknown command '{command}'\n\n{USAGE}"));
         }
         _ => {
             eprintln!("{USAGE}");

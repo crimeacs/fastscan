@@ -1,10 +1,13 @@
-//! Sub-second monorepo Type-1, Type-2, and Type-3 (AI-mutated) code clone detector
-//! with drop-in `jscpd` CLI & SARIF / AI-agent reporter compatibility.
+//! Finds blocks of code that repeat, also with other names (type 2) and with changed lines (type 3).
 
 use crate::alike;
+use crate::cli::{self, Args, OrFail};
 use crate::encode::{exact_shingle_jaccard, mix64, oph_bit_threshold, oph_shingles};
+use crate::ignore::Rules;
 use crate::join;
+use crate::json::{self, Field, escape as json_esc};
 use crate::par;
+use crate::simd;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -15,7 +18,10 @@ use std::time::Instant;
 pub struct CloneConfig {
     pub paths: Vec<String>,
     pub against: Option<String>,
+    /// Patterns of files and folders to leave out, as in `.gitignore`, at any depth.
     pub ignore: Vec<String>,
+    /// Report only clones that involve one of these files, if there are any.
+    pub only: Vec<String>,
     pub include_generated: bool,
     pub min_lines: usize,
     pub min_tokens: usize,
@@ -33,6 +39,7 @@ impl Default for CloneConfig {
             paths: vec![".".to_string()],
             against: None,
             ignore: Vec::new(),
+            only: Vec::new(),
             include_generated: false,
             min_lines: 8,
             min_tokens: 50,
@@ -79,6 +86,9 @@ struct Tok {
     fixed: u64,
     line: u32,
 }
+
+/// Windows of one file that are at least this far apart are compared.
+const NEAR: u32 = 4;
 
 struct SourceFile {
     rel_path: String,
@@ -140,8 +150,14 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 /// preserves keywords, operators, and function/method call names, and marks local variables for
 /// positional De Bruijn normalization.
 fn lex_source(src: &[u8], ext: &str) -> (u32, Vec<Tok>) {
-    let hash_comment = matches!(ext, "py" | "rb" | "sh" | "bash");
+    let shell = matches!(ext, "sh" | "bash");
+    let hash_comment = matches!(ext, "py" | "rb" | "php") || shell;
     let dash_comment = matches!(ext, "sql" | "lua");
+    // Elsewhere, two slashes are a division or part of a path, and `/*` is part of a shell pattern.
+    let slash_comment = !(matches!(ext, "py" | "rb") || shell || dash_comment);
+    let block_comment = slash_comment || ext == "sql";
+    let triple_quotes = matches!(ext, "py" | "java" | "kt" | "kts" | "swift" | "cs" | "scala");
+    let long_strings = matches!(ext, "rs" | "php" | "rb") || shell;
     let mut toks = Vec::with_capacity(src.len() / 5 + 8);
     let mut line: u32 = 1;
     let mut i = 0usize;
@@ -160,30 +176,56 @@ fn lex_source(src: &[u8], ext: &str) -> (u32, Vec<Tok>) {
             continue;
         }
         // Line comments: //, #, --
-        if (b == b'/' && i + 1 < n && src[i + 1] == b'/')
-            || (hash_comment && b == b'#')
-            || (dash_comment && b == b'-' && i + 1 < n && src[i + 1] == b'-')
-        {
+        let next = src.get(i + 1).copied().unwrap_or(0);
+        // `$#` and `${#name}` in a shell, and attributes `#[...]` in PHP, are no comments.
+        let hash = hash_comment && b == b'#' && (!shell || i == 0 || matches!(src[i - 1], b' ' | b'\t' | b'\n' | b';' | b'(')) && !(ext == "php" && next == b'[');
+        let long_dash = ext == "lua" && src[i..].starts_with(b"--[[");
+        if (slash_comment && b == b'/' && next == b'/') || hash || (dash_comment && !long_dash && b == b'-' && next == b'-') {
             i += 1;
             while i < n && src[i] != b'\n' {
                 i += 1;
             }
             continue;
         }
-        // Block comments: /* ... */
-        if b == b'/' && i + 1 < n && src[i + 1] == b'*' {
-            i += 2;
-            while i + 1 < n && !(src[i] == b'*' && src[i + 1] == b'/') {
-                if src[i] == b'\n' {
-                    line += 1;
+        // Block comments, which may be nested in Rust, Swift, Kotlin and Scala
+        if long_dash || (block_comment && b == b'/' && next == b'*') {
+            let (open, close): (&[u8], &[u8]) = if long_dash { (b"--[[", b"]]") } else { (b"/*", b"*/") };
+            let nested = matches!(ext, "rs" | "swift" | "kt" | "kts" | "scala");
+            let mut depth = 1;
+            i += open.len();
+            while i < n && depth > 0 {
+                if src[i..].starts_with(close) {
+                    depth -= 1;
+                    i += close.len();
+                } else if nested && src[i..].starts_with(open) {
+                    depth += 1;
+                    i += open.len();
+                } else {
+                    line += (src[i] == b'\n') as u32;
+                    i += 1;
                 }
-                i += 1;
             }
-            i = (i + 2).min(n);
             continue;
         }
-        // Python triple-quoted docstrings / strings
-        if (b == b'"' || b == b'\'') && i + 2 < n && src[i + 1] == b && src[i + 2] == b {
+        // Raw strings of Rust, in which quotes need no escape
+        if ext == "rs" && (b == b'r' || (b == b'b' && next == b'r')) && (i == 0 || !(src[i - 1].is_ascii_alphanumeric() || src[i - 1] == b'_')) {
+            let first = i + 1 + (b == b'b') as usize;
+            let hashes = src[first..].iter().take_while(|&&b| b == b'#').count();
+            if src.get(first + hashes) == Some(&b'"') {
+                let start_line = line;
+                i = first + hashes + 1;
+                while i < n && !(src[i] == b'"' && src[i + 1..].iter().take(hashes).filter(|&&b| b == b'#').count() == hashes) {
+                    line += (src[i] == b'\n') as u32;
+                    i += 1;
+                }
+                i = (i + 1 + hashes).min(n);
+                toks.push(Tok { raw: 0, fixed: 0xB000_0000_0000_0001, line: start_line });
+                prev_was_member_access = false;
+                continue;
+            }
+        }
+        // Triple-quoted strings
+        if triple_quotes && (b == b'"' || b == b'\'') && i + 2 < n && src[i + 1] == b && src[i + 2] == b {
             let q = b;
             let start_line = line;
             i += 3;
@@ -212,7 +254,9 @@ fn lex_source(src: &[u8], ext: &str) -> (u32, Vec<Tok>) {
             let start_line = line;
             i += 1;
             while i < n && src[i] != q {
-                if src[i] == b'\\' && i + 1 < n {
+                // Single quotes in a shell and backticks in Go have no escapes.
+                let plain = (shell && q == b'\'') || (ext == "go" && q == b'`');
+                if src[i] == b'\\' && i + 1 < n && !plain {
                     if src[i + 1] == b'\n' {
                         line += 1;
                     }
@@ -221,7 +265,7 @@ fn lex_source(src: &[u8], ext: &str) -> (u32, Vec<Tok>) {
                 }
                 if src[i] == b'\n' {
                     line += 1;
-                    if q != b'`' {
+                    if q != b'`' && !long_strings {
                         break;
                     }
                 }
@@ -236,7 +280,9 @@ fn lex_source(src: &[u8], ext: &str) -> (u32, Vec<Tok>) {
         if b.is_ascii_digit() {
             let start = i;
             i += 1;
-            while i < n && (src[i].is_ascii_alphanumeric() || src[i] == b'.' || src[i] == b'_') {
+            // C and C++ separate digits by quotes.
+            let quotes = matches!(ext, "c" | "cc" | "cpp" | "cxx" | "h" | "hpp");
+            while i < n && (src[i].is_ascii_alphanumeric() || src[i] == b'.' || src[i] == b'_' || (quotes && src[i] == b'\'' && src.get(i + 1).is_some_and(u8::is_ascii_alphanumeric))) {
                 i += 1;
             }
             let lit = &src[start..i];
@@ -308,6 +354,22 @@ fn lex_source(src: &[u8], ext: &str) -> (u32, Vec<Tok>) {
 /// Uses shift-immune `$ID` canonicalization (plus local same-variable back-reference tags) so
 /// Type-3 AI clones that insert new guard clauses in the middle never shift downstream variable IDs!
 fn window_shingles(slice: &[Tok], out: &mut Vec<u64>) {
+    let norm = normalized(slice);
+    out.clear();
+    out.reserve(norm.len() * 2);
+    for (idx, w) in norm.windows(2).enumerate() {
+        let g2 = mix64(w[0].wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ w[1]);
+        out.push(g2 ^ ((idx as u64 / 24) & 3));
+    }
+    for w in norm.windows(3) {
+        out.push(mix64(w[0].wrapping_mul(0xbf58_476d_1ce4_e5b9) ^ w[2] ^ 0x55));
+    }
+    out.sort_unstable();
+    out.dedup();
+}
+
+/// Tokens with all names of variables made equal, but for whether one repeats one of the last two.
+fn normalized(slice: &[Tok]) -> Vec<u64> {
     let mut norm = Vec::with_capacity(slice.len());
     let mut last_vars = [0u64; 2];
     for t in slice {
@@ -326,17 +388,125 @@ fn window_shingles(slice: &[Tok], out: &mut Vec<u64>) {
             norm.push(tag);
         }
     }
-    out.clear();
-    out.reserve(norm.len() * 2);
-    for (idx, w) in norm.windows(2).enumerate() {
-        let g2 = mix64(w[0].wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ w[1]);
-        out.push(g2 ^ ((idx as u64 / 24) & 3));
+    norm
+}
+
+/// Earlier places that a window is paired with at most. More pairs of text that is everywhere say little.
+const SOURCES: usize = 4;
+/// Shared bits, of 128, from which `link_common_windows` takes windows for the same text.
+const SAME: u32 = 100;
+
+/// Pairs each window that resembles `SOURCES` earlier ones with those, and clears its row. Otherwise a
+/// long table, or a block that is in thousands of files, would give millions of pairs.
+fn link_common_windows(rows: &mut [u8], metas: &[WinMeta]) -> Vec<(u32, u32)> {
+    const NONE: u32 = u32::MAX;
+    // Each table groups rows by 6 of their 128 set bits, which are often equal in similar rows.
+    const PLACES: [[usize; 6]; 4] = [[0, 41, 83, 125, 167, 209], [9, 51, 93, 135, 177, 219], [18, 60, 102, 144, 186, 228], [27, 69, 111, 153, 195, 237]];
+    let size = metas.len().next_power_of_two();
+    let mut tables = vec![[NONE; SOURCES]; PLACES.len() * size];
+    let mut pairs = Vec::new();
+    let (rows, _) = rows.as_chunks_mut::<256>();
+    for at in 0..metas.len() {
+        if rows[at].iter().all(|&byte| byte == 0) {
+            continue;
+        }
+        let row = &rows[at];
+        let groups: [usize; PLACES.len()] = std::array::from_fn(|t| {
+            let key = PLACES[t].iter().fold(t as u64, |key, &place| key << 8 | row[place & !1] as u64 ^ (row[place | 1] as u64).rotate_left(4));
+            t * size + (mix64(key.wrapping_mul(0x9e37_79b9_7f4a_7c15)) as usize & (size - 1))
+        });
+        let mut found = [NONE; SOURCES];
+        let mut count = 0;
+        for other in groups.iter().flat_map(|&group| tables[group]).filter(|&other| other != NONE) {
+            let (own, earlier) = (&metas[at], &metas[other as usize]);
+            let overlaps = own.file_id == earlier.file_id && own.tok_start < earlier.tok_end;
+            if !overlaps && !found[..count].contains(&other) && simd::shared(row, &rows[other as usize]) >= SAME {
+                found[count] = other;
+                count += 1;
+                if count == SOURCES {
+                    break;
+                }
+            }
+        }
+        if count == SOURCES {
+            pairs.extend(found.map(|other| (other, at as u32)));
+            rows[at].fill(0);
+        } else {
+            for group in groups {
+                if let Some(free) = tables[group].iter_mut().find(|other| **other == NONE) {
+                    *free = at as u32;
+                }
+            }
+        }
     }
-    for w in norm.windows(3) {
-        out.push(mix64(w[0].wrapping_mul(0xbf58_476d_1ce4_e5b9) ^ w[2] ^ 0x55));
+    pairs
+}
+
+/// Where windows start: at the tokens whose surroundings have the smallest hash among `2 * step - 1`
+/// neighbours, which is about every `step` tokens. The choice depends only on the code around a token, so
+/// copies of a block are cut in the same way wherever they are.
+fn window_starts(tokens: &[Tok], size: usize, step: usize) -> Vec<u32> {
+    if tokens.len() < size {
+        return Vec::new();
     }
-    out.sort_unstable();
-    out.dedup();
+    let last = tokens.len() - size;
+    let hash = |at: usize| {
+        let around = tokens[at..].iter().take(4);
+        around.fold(0u64, |h, token| mix64(h.wrapping_add(0x9e37_79b9_7f4a_7c15) ^ token.fixed))
+    };
+    let hashes: Vec<u64> = (0..=last).map(hash).collect();
+    let mut starts = Vec::with_capacity(last / step + 3);
+    // Places whose hashes increase, of which the first is the smallest in reach.
+    let mut open = std::collections::VecDeque::new();
+    let reach = 2 * step - 1;
+    for at in 0..=last {
+        while open.back().is_some_and(|&other: &usize| hashes[other] >= hashes[at]) {
+            open.pop_back();
+        }
+        open.push_back(at);
+        if open[0] + reach <= at {
+            open.pop_front();
+        }
+        if at + 1 >= reach && starts.last() != Some(&(open[0] as u32)) {
+            starts.push(open[0] as u32);
+        }
+    }
+    // Both ends of the file have too few neighbours to choose from.
+    for end in [0, last as u32] {
+        if let Err(place) = starts.binary_search(&end) {
+            starts.insert(place, end);
+        }
+    }
+    starts
+}
+
+/// The part of `own` that repeats in `other`: the run of tokens in which those that are part of a common
+/// group of four outweigh the rest most, where one of the rest counts as much as two of them. A group
+/// counts only if it is from `ahead.0` to `ahead.1` places further on in `other`, because code nearby
+/// often has the same phrases in another order.
+fn repeated_part(own: &[u64], other: &[u64], ahead: (i64, i64)) -> (usize, usize) {
+    let hash = |four: &[u64]| four.iter().fold(0u64, |h, &token| mix64(h.wrapping_add(0x9e37_79b9_7f4a_7c15) ^ token));
+    let mut known: Vec<(u64, i64)> = other.windows(4).enumerate().map(|(at, four)| (hash(four), at as i64)).collect();
+    known.sort_unstable();
+    let mut common = vec![false; own.len()];
+    for (at, four) in own.windows(4).enumerate() {
+        let first = (hash(four), at as i64 + ahead.0);
+        let next = known.get(known.partition_point(|&entry| entry < first));
+        if next.is_some_and(|&(hash, place)| hash == first.0 && place <= at as i64 + ahead.1) {
+            common[at..at + 4].fill(true);
+        }
+    }
+    let (mut best, mut part) = (0i64, (0, 0));
+    let (mut sum, mut start) = (0i64, 0);
+    for (at, &common) in common.iter().enumerate() {
+        sum += if common { 1 } else { -2 };
+        if sum <= 0 {
+            (sum, start) = (0, at + 1);
+        } else if sum > best {
+            (best, part) = (sum, (start, at + 1));
+        }
+    }
+    part
 }
 
 /// Returns true if a token window has enough structural diversity to represent executable code
@@ -380,104 +550,73 @@ fn is_generated_header(bytes: &[u8]) -> bool {
         || (contains(b"do not edit") && contains(b"generated"))
 }
 
-fn collect_files(roots: &[String], extra_ignore: &[String]) -> Vec<(PathBuf, String)> {
-    let mut files = Vec::new();
-    let mut seen = HashSet::new();
-    let clean_ignores: Vec<String> = extra_ignore
-        .iter()
-        .map(|p| p.trim().trim_matches('*').trim_matches('/').to_string())
-        .filter(|p| !p.is_empty())
-        .collect();
-    let is_ignored_rel = |rel: &Path, name: &str| -> bool {
-        clean_ignores.iter().any(|ig| {
-            if ig.contains('/') {
-                rel.to_string_lossy().replace('\\', "/").contains(ig.as_str())
-            } else {
-                name == ig || rel.components().any(|c| c.as_os_str().to_str() == Some(ig.as_str()))
-            }
-        })
-    };
+/// The path with slashes, and without `./` at the start.
+fn shown(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    let path = if cfg!(windows) { path.replace('\\', "/") } else { path.into_owned() };
+    path.strip_prefix("./").map(String::from).unwrap_or(path)
+}
 
-    for root_str in roots {
-        let root = Path::new(root_str);
+/// The rules of `.gitignore` files that hold for a folder from the folders around it, up to the top of
+/// the repository, and the path of the folder from there.
+fn outer_rules(folder: &Path) -> (Rules, String) {
+    let mut rules = Rules::default();
+    let Ok(full) = fs::canonicalize(folder) else { return (rules, String::new()) };
+    let Some(top) = full.ancestors().find(|folder| folder.join(".git").exists()) else { return (rules, String::new()) };
+    let from_top = |folder: &Path| folder.strip_prefix(top).map(shown).unwrap_or_default();
+    let outer: Vec<&Path> = full.ancestors().skip(1).take_while(|folder| folder.starts_with(top)).collect();
+    outer.iter().rev().for_each(|folder| rules.add_file(folder, &from_top(folder)));
+    (rules, from_top(&full))
+}
+
+/// Code files in `roots` and their paths as shown, in order. Leaves out what `.gitignore` files and
+/// `ignore` say, hidden files, links, and folders of packages and build results.
+fn collect_files(roots: &[String], ignore: &[String]) -> Vec<(PathBuf, String)> {
+    let mut files = Vec::new();
+    let mut own = Rules::default();
+    ignore.iter().for_each(|pattern| own.add_anywhere(pattern));
+    // Whether a pattern matches the path or a folder on it.
+    let ignored = |path: &str| {
+        own.skips(path, false) || path.match_indices('/').any(|(at, _)| own.skips(&path[..at], true))
+    };
+    for root in roots.iter().map(Path::new) {
         if root.is_file() {
-            if is_code_file(root) {
-                let rel = root.to_string_lossy().into_owned();
-                let fname = root.file_name().and_then(|s| s.to_str()).unwrap_or("");
-                if !is_ignored_rel(root, fname) && seen.insert(rel.clone()) {
-                    files.push((root.to_path_buf(), rel));
-                }
+            if is_code_file(root) && !ignored(&shown(root)) {
+                files.push((root.to_path_buf(), shown(root)));
             }
             continue;
         }
-        let mut stack = vec![root.to_path_buf()];
-        let (mut any_depth_ignores, root_only_ignores) = load_gitignore_rules(root);
-        for &d in SKIP_DIRS {
-            any_depth_ignores.insert(d.to_string());
-        }
-        for ig in &clean_ignores {
-            if !ig.contains('/') {
-                any_depth_ignores.insert(ig.clone());
-            }
-        }
-        while let Some(dir) = stack.pop() {
-            let is_root_dir = dir == root;
-            let Ok(entries) = fs::read_dir(&dir) else { continue };
-            let mut local_entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-            local_entries.sort();
-            for path in local_entries {
-                let Some(name) = path.file_name().and_then(|s| s.to_str()) else { continue };
-                if name.starts_with('.') && name != "." && name != ".." {
+        let (mut rules, top) = outer_rules(root);
+        let below = |folder: &str, name: &str| if folder.is_empty() { name.to_string() } else { format!("{folder}/{name}") };
+        // Folders, with their paths from the root and from the top of the repository.
+        let mut stack = vec![(root.to_path_buf(), String::new(), top)];
+        while let Some((folder, from_root, from_top)) = stack.pop() {
+            rules.add_file(&folder, &from_top);
+            let Ok(entries) = fs::read_dir(&folder) else { continue };
+            for entry in entries.flatten() {
+                let (Ok(kind), Ok(name)) = (entry.file_type(), entry.file_name().into_string()) else { continue };
+                if name.starts_with('.') || !(kind.is_dir() || kind.is_file()) {
                     continue;
                 }
-                if any_depth_ignores.contains(name) || (is_root_dir && root_only_ignores.contains(name)) {
+                let (from_root, from_top) = (below(&from_root, &name), below(&from_top, &name));
+                if own.skips(&from_root, kind.is_dir()) || rules.skips(&from_top, kind.is_dir()) {
                     continue;
                 }
-                let rel = path.strip_prefix(root).unwrap_or(&path);
-                if is_ignored_rel(rel, name) {
-                    continue;
-                }
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.is_file() && is_code_file(&path) {
-                    let disp = if roots.len() == 1 && root_str == "." {
-                        rel.to_string_lossy().into_owned()
-                    } else {
-                        path.to_string_lossy().into_owned()
-                    };
-                    if seen.insert(disp.clone()) {
-                        files.push((path, disp));
+                let path = entry.path();
+                if kind.is_dir() {
+                    if !SKIP_DIRS.contains(&name.as_str()) {
+                        stack.push((path, from_root, from_top));
                     }
+                } else if is_code_file(&path) {
+                    let shown = shown(&path);
+                    files.push((path, shown));
                 }
             }
         }
     }
     files.sort_by(|a, b| a.1.cmp(&b.1));
+    files.dedup_by(|a, b| a.1 == b.1);
     files
-}
-
-fn load_gitignore_rules(root: &Path) -> (HashSet<String>, HashSet<String>) {
-    let mut any_depth = HashSet::new();
-    let mut root_only = HashSet::new();
-    let Ok(txt) = fs::read_to_string(root.join(".gitignore")) else {
-        return (any_depth, root_only);
-    };
-    for line in txt.lines() {
-        let raw = line.trim();
-        if raw.is_empty() || raw.starts_with('#') || raw.starts_with('!') || raw.contains('*') {
-            continue;
-        }
-        let anchored = raw.starts_with('/');
-        let t = raw.trim_matches('/');
-        if !t.is_empty() && !t.contains('/') {
-            if anchored {
-                root_only.insert(t.to_string());
-            } else {
-                any_depth.insert(t.to_string());
-            }
-        }
-    }
-    (any_depth, root_only)
 }
 
 fn is_code_file(path: &Path) -> bool {
@@ -490,17 +629,13 @@ fn is_code_file(path: &Path) -> bool {
     if !CODE_EXTS.contains(&lower.as_str()) {
         return false;
     }
-    fs::metadata(path).map_or(false, |m| m.len() > 0 && m.len() <= 4 * 1024 * 1024)
+    fs::metadata(path).is_ok_and(|m| m.len() > 0 && m.len() <= 4 * 1024 * 1024)
 }
 
 /// Scans source files and returns all verified Type-1, Type-2, and Type-3 code clones.
 pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
     let t0 = Instant::now();
-    let threads = if cfg.threads == 0 {
-        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8)
-    } else {
-        cfg.threads
-    };
+    let threads = par::threads(cfg.threads);
     let win_toks = cfg.min_tokens.clamp(16, 512);
     let step_toks = (win_toks / 4).max(4);
     let min_lines = cfg.min_lines.max(3) as u32;
@@ -526,7 +661,7 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
 
     // Optional `--against <DIR>` corpus appended after primary files for bipartite PR-diff checks
     if let Some(ref base_dir) = cfg.against {
-        let base_list = collect_files(&[base_dir.clone()], &cfg.ignore);
+        let base_list = collect_files(std::slice::from_ref(base_dir), &cfg.ignore);
         let primary_paths: HashSet<String> = files.iter().map(|f| f.rel_path.clone()).collect();
         let base_parsed: Vec<Option<SourceFile>> = par::jobs(base_list.len(), threads, || (), |_, idx| {
             let (ref path, ref rel) = base_list[idx];
@@ -544,6 +679,7 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
         files.extend(base_parsed.into_iter().flatten());
     }
 
+    let starts = par::jobs(files.len(), threads, || (), |_, fid| window_starts(&files[fid].tokens, win_toks, step_toks));
     let mut cand_metas: Vec<WinMeta> = Vec::new();
     let mut cand_primary_count = 0usize;
     for (fid, f) in files.iter().enumerate() {
@@ -553,19 +689,7 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
             }
             continue;
         }
-        let mut s = 0usize;
-        while s + win_toks <= f.tokens.len() {
-            let e = s + win_toks;
-            cand_metas.push(WinMeta {
-                file_id: fid as u32,
-                tok_start: s as u32,
-                tok_end: e as u32,
-            });
-            if e == f.tokens.len() {
-                break;
-            }
-            s = (s + step_toks).min(f.tokens.len() - win_toks);
-        }
+        cand_metas.extend(starts[fid].iter().map(|&start| WinMeta { file_id: fid as u32, tok_start: start, tok_end: start + win_toks as u32 }));
         if fid + 1 == primary_file_count {
             cand_primary_count = cand_metas.len();
         }
@@ -593,8 +717,16 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
     let mut metas: Vec<WinMeta> = Vec::with_capacity(cand_metas.len());
     let mut fp_bytes: Vec<u8> = Vec::with_capacity(cand_metas.len() * 256);
     let mut primary_win_count = 0usize;
+    let mut windows_indexed = 0usize;
     for (idx, maybe_row) in encoded.into_iter().enumerate() {
         if let Some(row) = maybe_row {
+            // The join skips rows that are close together, because windows of one file overlap. Empty rows
+            // between files keep it from skipping matches of small files that follow each other.
+            if metas.last().is_some_and(|last| last.file_id != cand_metas[idx].file_id) {
+                metas.extend([cand_metas[idx]; NEAR as usize]);
+                fp_bytes.resize(metas.len() * 256, 0);
+            }
+            windows_indexed += 1;
             metas.push(cand_metas[idx]);
             fp_bytes.extend_from_slice(&row);
         }
@@ -626,10 +758,10 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
         }
     } else if metas.len() >= 2 {
         let least_bits = ((256.0 * bit_j) / (1.0 + bit_j)).round().clamp(24.0, 126.0) as u32;
-        join::join(&fp_bytes, least_bits, 4, threads)
-            .into_iter()
-            .map(|(a, b, _)| (a, b))
-            .collect()
+        let mut pairs = link_common_windows(&mut fp_bytes, &metas);
+        pairs.extend(join::join(&fp_bytes, least_bits, NEAR, threads).into_iter().map(|(a, b, _)| (a, b)));
+        pairs.sort_unstable();
+        pairs
     } else {
         Vec::new()
     };
@@ -648,7 +780,7 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
         }
         let wbu = wb as usize;
         if last_src_file[wbu] != ma.file_id {
-            if win_claims[wbu] >= 4 {
+            if win_claims[wbu] >= SOURCES as u8 {
                 continue;
             }
             win_claims[wbu] += 1;
@@ -740,6 +872,8 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
         sim: f32,
     }
 
+    // Windows of an edited copy may start about a step apart.
+    let drift = 2 * step_toks as i64;
     // Verify exact structural Jaccard across all candidate spans in parallel
     let verified: Vec<Option<RawClone>> = par::jobs(
         candidate_spans.len(),
@@ -752,6 +886,27 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
             }
             let file_a = &files[fa as usize];
             let file_b = &files[fb as usize];
+            // Windows end anywhere in a block, so look a little further, and keep what repeats.
+            let more = win_toks as u32;
+            let ahead = [t0b as i64 - t0a as i64, t1b as i64 - t1a as i64];
+            let (mut t0a, mut t1a) = (t0a.saturating_sub(more), (t1a + more).min(file_a.tokens.len() as u32));
+            let (mut t0b, mut t1b) = (t0b.saturating_sub(more), (t1b + more).min(file_b.tokens.len() as u32));
+            if fa == fb && t0a.max(t0b) < t1a.min(t1b) {
+                let middle = t0a.max(t0b).midpoint(t1a.min(t1b));
+                if t0a <= t0b { (t1a, t0b) = (middle, middle) } else { (t1b, t0a) = (middle, middle) }
+            }
+            let norm_a = normalized(&file_a.tokens[t0a as usize..t1a as usize]);
+            let norm_b = normalized(&file_b.tokens[t0b as usize..t1b as usize]);
+            // How much further on the same code is in B, within the parts looked at.
+            let shift = t0a as i64 - t0b as i64;
+            let ahead = (ahead[0].min(ahead[1]) + shift - drift, ahead[0].max(ahead[1]) + shift + drift);
+            let part_a = repeated_part(&norm_a, &norm_b, ahead);
+            let part_b = repeated_part(&norm_b, &norm_a, (-ahead.1, -ahead.0));
+            if (part_a.1 - part_a.0).min(part_b.1 - part_b.0) < win_toks {
+                return None;
+            }
+            (t0a, t1a) = (t0a + part_a.0 as u32, t0a + part_a.1 as u32);
+            (t0b, t1b) = (t0b + part_b.0 as u32, t0b + part_b.1 as u32);
             let start_la = file_a.tokens[t0a as usize].line;
             let end_la = file_a.tokens[(t1a as usize) - 1].line;
             let start_lb = file_b.tokens[t0b as usize].line;
@@ -825,6 +980,12 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
         }
     }
 
+    if !cfg.only.is_empty() {
+        let full = |path: &str| fs::canonicalize(path).unwrap_or_else(|_| path.into());
+        let only: HashSet<PathBuf> = cfg.only.iter().map(|path| full(path)).collect();
+        clones.retain(|clone| only.contains(&full(&clone.file_a)) || only.contains(&full(&clone.file_b)));
+    }
+
     // Count unique duplicated lines via fast per-file interval union
     let mut duplicated_lines = 0usize;
     for ivs in &mut intervals_by_file {
@@ -854,7 +1015,7 @@ pub fn scan_clones(cfg: &CloneConfig) -> CloneReport {
         files_scanned: primary_file_count,
         total_lines,
         total_tokens,
-        windows_indexed: metas.len(),
+        windows_indexed,
         duplicated_lines,
         duplication_percent,
         lex_ms,
@@ -874,18 +1035,11 @@ fn overlap_ratio(a0: u32, a1: u32, b0: u32, b1: u32) -> f64 {
     }
 }
 
-fn json_esc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
+/// The path as part of a URI.
+fn uri(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-._~@+,=".contains(&byte) { out.push(byte as char) } else { out.push_str(&format!("%{byte:02X}")) }
     }
     out
 }
@@ -907,21 +1061,22 @@ pub fn format_sarif(rep: &CloneReport) -> String {
         results.push_str(&format!(
             "{{\"ruleId\":\"fastscan/code-clone\",\"level\":\"warning\",\"message\":{{\"text\":\"{}\"}},\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"{}\"}},\"region\":{{\"startLine\":{},\"endLine\":{}}}}}}}],\"relatedLocations\":[{{\"id\":1,\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"{}\"}},\"region\":{{\"startLine\":{},\"endLine\":{}}}}}}}]}}",
             msg,
-            json_esc(&c.file_a),
+            uri(&c.file_a),
             c.start_line_a,
             c.end_line_a,
-            json_esc(&c.file_b),
+            uri(&c.file_b),
             c.start_line_b,
             c.end_line_b
         ));
     }
     format!(
-        "{{\"version\":\"2.1.0\",\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"fastscan\",\"version\":\"{}\",\"informationUri\":\"https://github.com/crimeacs/fastscan\",\"rules\":[{{\"id\":\"fastscan/code-clone\",\"shortDescription\":{{\"text\":\"Near-duplicate or AI-reimplemented code block\"}}}}]}}}},\"results\":[{}]}}]}}\n",
+        "{{\"version\":\"2.1.0\",\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"fastscan\",\"version\":\"{}\",\"informationUri\":\"https://github.com/crimeacs/fastscan\",\"rules\":[{{\"id\":\"fastscan/code-clone\",\"shortDescription\":{{\"text\":\"Block of code that resembles another one\"}}}}]}}}},\"results\":[{}]}}]}}\n",
         env!("CARGO_PKG_VERSION"),
         results
     )
 }
 
+/// Has the fields of a `jscpd` report that tools read, next to our own shorter ones.
 pub fn format_json(rep: &CloneReport) -> String {
     let mut items = String::new();
     for (idx, c) in rep.clones.iter().enumerate() {
@@ -929,19 +1084,19 @@ pub fn format_json(rep: &CloneReport) -> String {
             items.push(',');
         }
         items.push_str(&format!(
-            "{{\"fileA\":\"{}\",\"startLineA\":{},\"endLineA\":{},\"fileB\":\"{}\",\"startLineB\":{},\"endLineB\":{},\"lines\":{},\"similarity\":{:.4}}}",
-            json_esc(&c.file_a),
-            c.start_line_a,
-            c.end_line_a,
-            json_esc(&c.file_b),
-            c.start_line_b,
-            c.end_line_b,
+            "{{\"fileA\":\"{a}\",\"startLineA\":{a0},\"endLineA\":{a1},\"fileB\":\"{b}\",\"startLineB\":{b0},\"endLineB\":{b1},\"lines\":{},\"similarity\":{:.4},\"firstFile\":{{\"name\":\"{a}\",\"start\":{a0},\"end\":{a1}}},\"secondFile\":{{\"name\":\"{b}\",\"start\":{b0},\"end\":{b1}}}}}",
             c.lines,
-            c.similarity
+            c.similarity,
+            a = json_esc(&c.file_a),
+            a0 = c.start_line_a,
+            a1 = c.end_line_a,
+            b = json_esc(&c.file_b),
+            b0 = c.start_line_b,
+            b1 = c.end_line_b,
         ));
     }
     format!(
-        "{{\"statistics\":{{\"files\":{},\"totalLines\":{},\"totalTokens\":{},\"windows\":{},\"clones\":{},\"duplicatedLines\":{},\"percentage\":{:.2},\"lexMs\":{:.2},\"searchMs\":{:.2},\"totalMs\":{:.2}}},\"duplicates\":[{}]}}\n",
+        "{{\"statistics\":{{\"files\":{},\"totalLines\":{},\"totalTokens\":{},\"windows\":{},\"clones\":{},\"duplicatedLines\":{},\"percentage\":{:.2},\"lexMs\":{:.2},\"searchMs\":{:.2},\"totalMs\":{:.2},\"total\":{{\"sources\":{files},\"lines\":{lines},\"clones\":{clones},\"duplicatedLines\":{duplicated},\"percentage\":{percent:.2}}}}},\"duplicates\":[{}]}}\n",
         rep.files_scanned,
         rep.total_lines,
         rep.total_tokens,
@@ -952,85 +1107,106 @@ pub fn format_json(rep: &CloneReport) -> String {
         rep.lex_ms,
         rep.search_ms,
         rep.total_ms,
-        items
+        items,
+        files = rep.files_scanned,
+        lines = rep.total_lines,
+        clones = rep.clones.len(),
+        duplicated = rep.duplicated_lines,
+        percent = rep.duplication_percent,
     )
 }
 
-/// Parses CLI arguments for `fastscan clones ...` or drop-in `fastscan jscpd ...` and runs the scan.
+const USAGE: &str = "\
+usage: fastscan clones [PATH...] [options]
+       fastscan jscpd  [PATH...] [options]      takes the options of jscpd; blocks from 5 lines
+
+Lists blocks of code that resemble each other. Leaves out what .gitignore says.
+
+  -l, --min-lines N        shortest block (8)
+  -k, --min-tokens N       shortest block in words and signs, from 16 to 512 (50)
+  -s, --similarity J       from which blocks count, 0.35 to 1 (0.7)
+      --exact              only blocks that are equal but for names: --similarity 0.96
+  -t, --threshold PERCENT  exit with code 1 if more of the lines are in such blocks
+  -i, --ignore PATTERNS    what else to leave out, with commas between patterns
+      --against PATH       compare PATHs with the code in PATH, and not with each other
+      --only FILE          list only blocks with a part in FILE; may be repeated
+      --include-generated  look into files that say that they are generated
+  -r, --reporters LIST     console, ai, json, sarif, none (console)
+  -o, --output FOLDER      write json and sarif reports there
+  -j, --threads N          threads (all cores)";
+
+/// Options of `jscpd` without a counterpart here, and whether a value follows.
+const JSCPD_ONLY: &[(&str, bool)] = &[
+    ("--max-lines", true), ("-x", true), ("--max-size", true), ("-z", true), ("--config", true), ("-c", true),
+    ("--mode", true), ("-m", true), ("--format", true), ("-f", true), ("--pattern", true), ("-p", true),
+    ("--formats-exts", true), ("--ignore-pattern", true), ("--store", true), ("--blame", false), ("-b", false),
+    ("--absolute", false), ("-a", false), ("--ignoreCase", false), ("--debug", false), ("-d", false),
+    ("--verbose", false), ("-v", false), ("--skipLocal", false),
+];
+/// Options of `jscpd` that ask for what happens anyway.
+const JSCPD_ALWAYS: &[&str] = &["--gitignore", "-g", "--noSymlinks", "-n"];
+
+/// Runs `fastscan clones`, or `fastscan jscpd`, which also takes the options of that program.
 pub fn run_cli(args: &[String], jscpd_mode: bool) {
     let mut cfg = CloneConfig::default();
     if jscpd_mode {
         cfg.min_lines = 5;
         cfg.min_tokens = 50;
     }
-    let mut pos_paths = Vec::new();
-    let mut i = 0usize;
-    while i < args.len() {
-        match args[i].as_str() {
-            "-l" | "--min-lines" if i + 1 < args.len() => {
-                cfg.min_lines = args[i + 1].parse().expect("--min-lines number");
-                i += 2;
-            }
-            "-k" | "--min-tokens" if i + 1 < args.len() => {
-                cfg.min_tokens = args[i + 1].parse().expect("--min-tokens number");
-                i += 2;
-            }
-            "-s" | "--similarity" if i + 1 < args.len() => {
-                cfg.similarity = args[i + 1].parse().expect("--similarity float in 0..1");
-                i += 2;
-            }
-            "--exact" => {
-                cfg.similarity = 0.96;
-                i += 1;
-            }
-            "-t" | "--threshold" if i + 1 < args.len() => {
-                cfg.max_dup_percent = Some(args[i + 1].parse().expect("--threshold percent"));
-                i += 2;
-            }
-            "-r" | "--reporters" if i + 1 < args.len() => {
-                cfg.reporters = args[i + 1].split(',').map(|s| s.trim().to_ascii_lowercase()).collect();
-                i += 2;
-            }
-            "-o" | "--output" if i + 1 < args.len() => {
-                cfg.out_dir = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--against" if i + 1 < args.len() => {
-                cfg.against = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "-i" | "--ignore" if i + 1 < args.len() => {
-                cfg.ignore.extend(args[i + 1].split(',').map(|s| s.trim().to_string()));
-                i += 2;
-            }
-            "--include-generated" => {
-                cfg.include_generated = true;
-                i += 1;
-            }
-            "-j" | "--threads" if i + 1 < args.len() => {
-                cfg.threads = args[i + 1].parse().expect("--threads number");
-                i += 2;
-            }
-            flag if flag.starts_with('-') => {
-                // Ignore unknown jscpd compatibility flags gracefully (e.g. --gitignore, --silent)
-                if flag == "--silent" {
-                    cfg.reporters = vec!["none".to_string()];
+    let mut paths = Vec::new();
+    let mut fail_code = 1;
+    let mut args = Args::new(args);
+    while let Some(arg) = args.take() {
+        match arg {
+            "--silent" => cfg.reporters = vec!["none".into()],
+            // Also the option for the similarity here, which takes a number.
+            "-s" if jscpd_mode && args.peek().is_none_or(|value| value.parse::<f64>().is_err()) => cfg.reporters = vec!["none".into()],
+            "-l" | "--min-lines" => cfg.min_lines = args.number(arg),
+            "-k" | "--min-tokens" => cfg.min_tokens = args.number(arg),
+            "-s" | "--similarity" => cfg.similarity = args.number(arg),
+            "--exact" => cfg.similarity = 0.96,
+            "-t" | "--threshold" => cfg.max_dup_percent = Some(args.number(arg)),
+            "-r" | "--reporters" => cfg.reporters = args.value(arg).split(',').map(|name| name.trim().to_ascii_lowercase()).collect(),
+            "-o" | "--output" => cfg.out_dir = Some(args.value(arg).into()),
+            "--against" => cfg.against = Some(args.value(arg).into()),
+            "--only" => cfg.only.push(args.value(arg).into()),
+            "-i" | "--ignore" => cfg.ignore.extend(args.value(arg).split(',').map(String::from)),
+            "--include-generated" => cfg.include_generated = true,
+            "-j" | "--threads" => cfg.threads = args.number(arg),
+            "--help" | "-h" => return println!("{USAGE}"),
+            "--exitCode" if jscpd_mode => fail_code = args.number(arg),
+            flag if jscpd_mode && JSCPD_ALWAYS.contains(&flag) => {}
+            flag if flag.starts_with('-') => match JSCPD_ONLY.iter().find(|(name, _)| jscpd_mode && *name == flag) {
+                Some(&(_, value)) => {
+                    if value {
+                        args.value(flag);
+                    }
+                    eprintln!("fastscan: {flag} has no effect here");
                 }
-                i += 1;
-            }
-            path => {
-                pos_paths.push(path.to_string());
-                i += 1;
-            }
+                None => cli::fail(format_args!("unknown option {flag}\n\n{USAGE}")),
+            },
+            path => paths.push(path.to_string()),
         }
     }
-    if !pos_paths.is_empty() {
-        cfg.paths = pos_paths;
+    cli::check_part(cfg.similarity, "--similarity");
+    for name in &mut cfg.reporters {
+        match name.as_str() {
+            "console" | "ai" | "json" | "sarif" | "none" => {}
+            "consolefull" if jscpd_mode => *name = "console".into(),
+            other => cli::fail(format_args!("unknown reporter '{other}'; there are console, ai, json, sarif and none")),
+        }
     }
+    if !paths.is_empty() {
+        cfg.paths = paths;
+    }
+    cfg.paths.iter().chain(&cfg.against).chain(&cfg.only).for_each(|path| cli::must_exist(path));
 
     let rep = scan_clones(&cfg);
-    if let Some(ref dir) = cfg.out_dir {
-        let _ = fs::create_dir_all(dir);
+    if rep.files_scanned == 0 {
+        eprintln!("fastscan: no code files in {}", cfg.paths.join(", "));
+    }
+    if let Some(dir) = &cfg.out_dir {
+        fs::create_dir_all(dir).or_fail(format_args!("cannot make {dir}"));
     }
 
     for r in &cfg.reporters {
@@ -1063,7 +1239,7 @@ pub fn run_cli(args: &[String], jscpd_mode: bool) {
             "json" => {
                 let payload = format_json(&rep);
                 if let Some(ref dir) = cfg.out_dir {
-                    fs::write(format!("{dir}/jscpd-report.json"), payload).expect("write json report");
+                    fs::write(format!("{dir}/jscpd-report.json"), payload).or_fail("cannot write the report");
                 } else {
                     print!("{payload}");
                 }
@@ -1071,7 +1247,7 @@ pub fn run_cli(args: &[String], jscpd_mode: bool) {
             "sarif" => {
                 let payload = format_sarif(&rep);
                 if let Some(ref dir) = cfg.out_dir {
-                    fs::write(format!("{dir}/fastscan-clones.sarif"), payload).expect("write sarif report");
+                    fs::write(format!("{dir}/fastscan-clones.sarif"), payload).or_fail("cannot write the report");
                 } else {
                     print!("{payload}");
                 }
@@ -1112,20 +1288,233 @@ pub fn run_cli(args: &[String], jscpd_mode: bool) {
         }
     }
 
-    if let Some(limit) = cfg.max_dup_percent {
-        if rep.duplication_percent > limit {
-            eprintln!(
-                "fastscan: duplication {:.2}% exceeds threshold {:.2}%",
-                rep.duplication_percent, limit
-            );
-            std::process::exit(1);
-        }
+    if cfg.max_dup_percent.is_some_and(|limit| rep.duplication_percent > limit) {
+        eprintln!("fastscan: {:.2}% of the lines are repeated, more than the {}% allowed", rep.duplication_percent, cfg.max_dup_percent.unwrap_or_default());
+        std::process::exit(fail_code);
     }
+}
+
+/// Runs `fastscan hook`, which coding agents call after each edit. Reads what Claude Code tells its
+/// hooks, and if the edit resembles other code, says so and exits with code 2, which shows the message
+/// to the agent. Anything unexpected must not get in the way of the agent, and passes.
+pub fn run_hook() {
+    let mut input = String::new();
+    if std::io::Read::read_to_string(&mut std::io::stdin(), &mut input).is_err() {
+        return;
+    }
+    let text = |source: &str, key: &str| match json::field(source, key) {
+        Field::Text(text) => Some(text.into_owned()),
+        _ => None,
+    };
+    if let Some(folder) = text(&input, "cwd") {
+        let _ = std::env::set_current_dir(folder);
+    }
+    let Some(edit) = text(&input, "tool_input") else { return };
+    let Some(file) = text(&edit, "file_path") else { return };
+    let Ok(code) = fs::read_to_string(&file) else { return };
+    if !is_code_file(Path::new(&file)) {
+        return;
+    }
+    // Clones that were there before the edit are not the agent's doing.
+    let new = text(&edit, "new_string").filter(|new| !new.trim().is_empty());
+    let lines = match new.and_then(|new| code.find(&new).map(|at| (at, new))) {
+        Some((at, new)) => {
+            let first = 1 + code[..at].matches('\n').count() as u32;
+            first..=first + new.trim_end().matches('\n').count() as u32
+        }
+        None => 1..=u32::MAX,
+    };
+    let rep = scan_clones(&CloneConfig { min_lines: 10, min_tokens: 55, similarity: 0.72, only: vec![file.clone()], ..Default::default() });
+    let own = fs::canonicalize(&file).ok();
+    let found: Vec<String> = rep.clones.iter().filter_map(|c| {
+        let sides = [(&c.file_a, c.start_line_a, c.end_line_a), (&c.file_b, c.start_line_b, c.end_line_b)];
+        let at = sides.iter().position(|side| fs::canonicalize(side.0).ok() == own && side.1 <= *lines.end() && side.2 >= *lines.start())?;
+        let (mine, other) = (sides[at], sides[1 - at]);
+        Some(format!("{}:{}-{} resembles {}:{}-{} ({:.0}%)", mine.0, mine.1, mine.2, other.0, other.1, other.2, c.similarity * 100.0))
+    }).collect();
+    if found.is_empty() {
+        return;
+    }
+    eprintln!("This edit repeats code that exists elsewhere. Use the existing code, or share it, unless the copy is intended:");
+    found.iter().take(5).for_each(|line| eprintln!("  {line}"));
+    if found.len() > 5 {
+        eprintln!("  and {} more", found.len() - 5);
+    }
+    std::process::exit(2);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const BLOCK: &str = "
+def settle(entries, limit):
+    total = 0
+    for entry in entries:
+        if entry.amount > limit:
+            total += entry.amount // 2
+        elif entry.amount < 0:
+            raise ValueError('negative')
+        else:
+            total -= entry.fee(limit)
+    report(total, limit)
+    return total
+";
+
+    fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("fastscan_clones_{name}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        for (path, text) in files {
+            let path = folder.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        folder
+    }
+
+    fn kinds(source: &str, ext: &str) -> (usize, u32) {
+        let (lines, tokens) = lex_source(source.as_bytes(), ext);
+        (tokens.len(), lines)
+    }
+
+    #[test]
+    fn lexes_by_language() {
+        // The number of tokens shows whether the rest of the line or file was taken for a comment.
+        assert_eq!(kinds("a = b // c\nd", "py"), (7, 2));
+        assert_eq!(kinds("a = b // c\nd", "js"), (4, 2));
+        assert_eq!(kinds("rm build/*\nls", "sh"), (5, 2));
+        assert_eq!(kinds("[ $# -gt 1 ] # note\nls", "sh"), (8, 2));
+        assert_eq!(kinds("a /* x\n*/ b", "sql"), (2, 2));
+        assert_eq!(kinds("a --[[ x\n ]] b -- c", "lua"), (2, 2));
+        assert_eq!(kinds("/* a /* b */ c */ d", "rs"), (1, 1));
+        assert_eq!(kinds("/* a /* b */ c */ d", "c"), (4, 1));
+        assert_eq!(kinds("x = r#\"a \" // b\nc\"#; y", "rs"), (5, 2));
+        assert_eq!(kinds("x = \"a\nb // c\"; y", "rs"), (5, 2));
+        assert_eq!(kinds("fn f<'a>(x: &'a str) { '\\'' }", "rs"), (13, 1));
+        assert_eq!(kinds("`a\\` + b", "go"), (3, 1));
+        assert_eq!(kinds("x = 1'000'000; y", "cpp"), (5, 1));
+        assert_eq!(kinds("#[A] f # note", "php"), (5, 1));
+        assert_eq!(kinds("'''a\n'b' '''\nc", "py"), (2, 3));
+    }
+
+    #[test]
+    fn finds_what_git_tracks() {
+        let folder = folder("files", &[
+            (".git/config", ""), (".gitignore", "*.gen.py\n/skipped/\n"), ("a.py", BLOCK), ("b.gen.py", BLOCK), ("skipped/c.py", BLOCK),
+            ("deep/skipped/d.py", BLOCK), ("deep/.gitignore", "local.py\n!kept.gen.py\n"), ("deep/local.py", BLOCK), ("deep/kept.gen.py", BLOCK),
+            ("node_modules/e.py", BLOCK), (".hidden/f.py", BLOCK), ("notes.txt", BLOCK), ("test/g_test.py", BLOCK),
+        ]);
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&folder, folder.join("deep/loop")).unwrap();
+        let names = |root: &Path, ignore: &[&str]| -> Vec<String> {
+            let ignore: Vec<String> = ignore.iter().map(|pattern| pattern.to_string()).collect();
+            let files = collect_files(&[root.to_string_lossy().into_owned()], &ignore);
+            files.iter().map(|(path, _)| shown(path.strip_prefix(&folder).unwrap())).collect()
+        };
+        assert_eq!(names(&folder, &[]), ["a.py", "deep/kept.gen.py", "deep/skipped/d.py", "test/g_test.py"]);
+        assert_eq!(names(&folder, &["*_test.py", "deep/skipped"]), ["a.py", "deep/kept.gen.py"]);
+        // Rules from around the folder hold too.
+        assert_eq!(names(&folder.join("deep"), &["**/skipped/**"]), ["deep/kept.gen.py"]);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Different functions with about 80 tokens each.
+    fn functions(count: usize) -> Vec<String> {
+        let mut state = 3u64;
+        let mut random = |below: usize| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 33) as usize % below
+        };
+        (0..count).map(|i| {
+            let mut out = format!("def work{i}(first, second):\n    value = 0\n");
+            for _ in 0..9 {
+                let (call, field, number) = (random(400), random(400), random(3));
+                out += &match random(6) {
+                    0 => format!("    value += call{call}(first, {number})\n"),
+                    1 => format!("    if second.field{field} > value:\n        call{call}(value)\n"),
+                    2 => format!("    for item in first.field{field}:\n        value -= item[{number}]\n"),
+                    3 => format!("    second = [call{call}(x) for x in first]\n"),
+                    4 => format!("    first.field{field} = value * {number}\n"),
+                    _ => format!("    while call{call}(second, value):\n        value = value // second\n"),
+                };
+            }
+            out + "    return value\n"
+        }).collect()
+    }
+
+    /// Copies are found wherever they are in small files, and little else is reported with them.
+    #[test]
+    fn finds_copies_at_any_place() {
+        let all = functions(400);
+        let (own, others) = all.split_at(100);
+        let renamed = |text: &str| text.replace("value", "amount").replace("first", "left").replace("second", "right");
+        let mut files = Vec::new();
+        for (i, function) in own.iter().enumerate() {
+            let other = &others[i * 3..i * 3 + 3];
+            files.push((format!("{i}_a.py"), format!("{}{function}{}", other[0], other[1])));
+            files.push((format!("{i}_b.py"), format!("import x\n{}{}", renamed(function), if i % 2 == 0 { other[2].as_str() } else { "" })));
+        }
+        let files: Vec<(&str, &str)> = files.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+        let folder = folder("places", &files);
+        let rep = scan_clones(&CloneConfig { paths: vec![folder.to_string_lossy().into_owned()], ..Default::default() });
+        fs::remove_dir_all(&folder).unwrap();
+        let right = |clone: &CloneMatch| {
+            let name = |path: &str| path.rsplit('/').next().unwrap().split('_').next().unwrap().parse::<usize>().unwrap();
+            let i = name(&clone.file_a);
+            let (first, count) = (1 + others[i * 3].lines().count() as u32, own[i].lines().count() as u32);
+            i == name(&clone.file_b) && clone.start_line_a.abs_diff(first) <= 5 && clone.end_line_a.abs_diff(first + count - 1) <= 5
+                && clone.start_line_b.abs_diff(2) <= 5 && clone.end_line_b.abs_diff(1 + count) <= 5
+        };
+        let found = rep.clones.iter().filter(|clone| right(clone)).count();
+        assert!(found >= 97, "{found} of 100");
+        assert!(rep.clones.len() <= 103, "{} besides", rep.clones.len() - found);
+    }
+
+    /// The first `SOURCES` copies stand for the others, and each copy still counts.
+    #[test]
+    fn counts_every_copy_of_common_text() {
+        let function = &functions(1)[0];
+        let files: Vec<(String, String)> = (0..300).map(|i| (format!("{i}.py"), format!("{function}x{i} = {i}\n"))).collect();
+        let files: Vec<(&str, &str)> = files.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+        let folder = folder("common", &files);
+        let rep = scan_clones(&CloneConfig { paths: vec![folder.to_string_lossy().into_owned()], ..Default::default() });
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(rep.duplicated_lines >= 300 * function.lines().count(), "{rep:?}");
+        assert!(rep.clones.len() <= 300 * SOURCES);
+    }
+
+    #[test]
+    fn windows_follow_the_code() {
+        let text = functions(30).concat();
+        let (_, tokens) = lex_source(text.as_bytes(), "py");
+        let starts = window_starts(&tokens, 50, 12);
+        assert!(starts.is_sorted_by(|a, b| a < b) && starts.windows(2).all(|pair| pair[1] - pair[0] <= 23));
+        assert!((tokens.len() / 15..tokens.len() / 9).contains(&starts.len()), "{} for {}", starts.len(), tokens.len());
+        let moved = window_starts(&tokens[7..], 50, 12);
+        assert!(starts.iter().filter(|&&start| start > 40).all(|start| moved.contains(&(start - 7))));
+        assert!(window_starts(&tokens[..49], 50, 12).is_empty());
+        assert_eq!(window_starts(&tokens[..50], 50, 12), [0]);
+    }
+
+    #[test]
+    fn reports_name_both_places() {
+        let folder = folder("reports", &[("one file.py", BLOCK), ("two.py", &BLOCK.replace("total", "sum_").replace("entry", "row"))]);
+        let cfg = CloneConfig { paths: vec![folder.to_string_lossy().into_owned()], min_tokens: 30, ..Default::default() };
+        let rep = scan_clones(&cfg);
+        assert_eq!(rep.clones.len(), 1, "{rep:?}");
+        assert!(rep.clones[0].similarity > 0.99 && rep.clones[0].lines >= 9);
+        let report = format_json(&rep);
+        let Field::Text(list) = json::field(report.trim(), "duplicates") else { panic!("{report}") };
+        let Field::Text(first) = json::field(&list[1..list.len() - 1], "firstFile") else { panic!("{report}") };
+        assert!(matches!(json::field(&first, "name"), Field::Text(name) if name.ends_with("one file.py")));
+        let sarif = format_sarif(&rep);
+        assert_eq!(json::keys(sarif.trim()), ["version", "$schema", "runs"]);
+        assert!(sarif.contains("one%20file.py"));
+        let other = CloneConfig { only: vec![folder.join("two.py").to_string_lossy().into_owned()], ..cfg.clone() };
+        assert_eq!(scan_clones(&other).clones.len(), 1);
+        assert_eq!(scan_clones(&CloneConfig { only: vec!["src/lib.rs".into()], ..cfg }).clones.len(), 0);
+        fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn detects_type2_renamed_and_type3_mutated_ai_clones() {

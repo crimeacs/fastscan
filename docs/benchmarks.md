@@ -1,0 +1,57 @@
+# Benchmarks
+
+## Measured with the program
+
+Apple M5 Max, 8 threads, on 23 December 2026, while the computer had other work too. Times are for the whole run, from
+the file to the result.
+
+| Command | Input | Result | Time |
+|---|---|---|---:|
+| `clones` | SciPy, 0.56 million lines | 1,469 pairs of blocks | 0.7–1.0 s |
+| `clones` | a Python environment with PyTorch, 5.3 million lines in 12,297 files | 17,938 pairs of blocks | 10–15 s |
+| `dedup` | 1 million made-up records, 731 MB, 4% near-duplicates | 45,172 pairs, 1.3 GB of memory | 1.5–2.3 s |
+| `alike` at 0.8 | ChEMBL 37, 2,897,819 molecules | 4,493,675 pairs | 9 s, of which the search is 6 s |
+| `pairs` at 115 bits | Hector Mine, 74,793 fingerprints | 291,226 pairs | 0.04 s, of which the search is 0.03 s |
+
+### Copies of code that are found
+
+`python3 eval/clones.py PROGRAM` plants copies of 900 functions of Python's standard library in other files.
+
+| Copy | Tokens | 0.2.0 | 0.3.0 |
+|---|---|---:|---:|
+| exact | 50 to 99 | 86.9% | 95.9% |
+| exact | 100 or more | 88.3% | 100.0% |
+| other names | 50 to 99 | 75.2% | 93.4% |
+| other names | 100 or more | 86.0% | 96.7% |
+| other names and two new lines | 50 to 99 | 47.1% | 65.4% |
+| other names and two new lines | 100 or more | 62.7% | 90.0% |
+
+### Records removed without a check
+
+Version 0.2.0 trusted the fingerprints unless told to `--verify`. On the million records above it removed 47,092, of
+which 3,684 have no chain of pairs at the threshold to an earlier record. `--estimate` still does this, and takes about
+0.3 s less.
+
+## Comparisons of methods
+
+These are from the time of version 0.2.0, and were not repeated since. They compare **methods**: apart from FAISS, FAST
+and FPSim2, the others were written in C++ or Rust for the comparison, so the times say nothing about the products that
+use these methods. `bench/` has the programs for recordings and molecules.
+
+**Recordings**: 75 thousand fingerprints, similarity from 0.4.
+
+| Method | Billions of CPU cycles | Similar pairs found |
+|---|---:|---:|
+| `fastscan pairs` | 0.6 (M1 Pro), 1.3 (M5 Max) | 99.4–99.9% |
+| [FAISS](https://github.com/facebookresearch/faiss) binary IVF | 20 | 99.5%, each twice |
+| [FAST](https://github.com/stanford-futuredata/FAST), 100 tables, 2 votes | 98 | 90%; 4 of 5 reported pairs are below 0.4 |
+| [PPJoin](https://ssjoin.dbresearch.uni-salzburg.at/), exact | 450–2,400 | 100% |
+
+**Molecules**: 300 thousand from ChEMBL, similarity from 0.8.
+
+| Method | Billions of CPU cycles | Similar pairs found |
+|---|---:|---:|
+| `fastscan alike` | 1.2 (M5 Max), 3.3 (M1 Pro) | 99.2–99.98% |
+| PPJoin, exact | 51 | 100% |
+| All pairs with bounds on the number of bits, exact | 380–404 | 100% |
+| [FPSim2](https://github.com/chembl/FPSim2) `symmetric_distance_matrix`, exact | 830 | 100% |

@@ -1,1 +1,1 @@
-# compatibility namespace for drop-in shims (e.g. `from fastscan.compat.datasketch import MinHash, MinHashLSH`)
+"""Classes with the names and methods of other libraries."""

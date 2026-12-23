@@ -19,6 +19,8 @@ const PART: f64 = 0.7;
 const SPREAD: f64 = 2.5;
 /// Largest number of rows `i` per job of the last step (`<= 1024`, scaled down above 4.19M rows so `j` fits in 32 bits).
 const MAX_SPAN_BITS: u32 = 10;
+/// How far folding a wide row may lower the similarity of a pair that is still found.
+const FOLD_SLACK: f64 = 0.05;
 
 /// Limits that depend on the numbers of ones of both rows.
 #[derive(Clone, Copy)]
@@ -63,12 +65,55 @@ pub fn alike(rows: &[u8], least: f64, threads: usize) -> Vec<(u32, u32, f32)> {
         out.iter_mut().zip(&rows[start..]).for_each(|(out, row)| *out = shared(row, row));
     });
     let mut out = Vec::new();
-    find(rows, &ones, 0, least, threads, &mut |i, j, similarity| out.push((i, j, similarity)));
+    find(rows, &ones, None, 0, least, threads, &mut |i, j, similarity| out.push((i, j, similarity)));
     out
 }
 
-/// Gives all pairs of which each row has at least `fewest` ones to `see`.
-fn find(rows: &[[u8; 256]], ones: &[u32], fewest: u32, least: f64, threads: usize, see: &mut dyn FnMut(u32, u32, f32)) {
+/// `alike` for rows of any width, such as 512-bit or 4,096-bit fingerprints.
+///
+/// Rows of up to 256 bytes are repeated to fill 256 bytes, which keeps their similarity. Wider rows
+/// are folded to find candidates, and every candidate is then checked on the original bits.
+pub fn alike_wide(data: &[u8], row_bytes: usize, least: f64, threads: usize) -> Vec<(u32, u32, f32)> {
+    assert!(row_bytes > 0 && data.len().is_multiple_of(row_bytes), "size is not a whole number of rows");
+    if row_bytes == 256 {
+        return alike(data, least, threads);
+    }
+    let mut folded = vec![0u8; data.len() / row_bytes * 256];
+    par::rows(&mut folded, 256, threads, |first, out| {
+        for (own, row) in out.chunks_exact_mut(256).zip(data[first * row_bytes..].chunks_exact(row_bytes)) {
+            own.copy_from_slice(&crate::encode::adapt_sparse_bytes(row));
+        }
+    });
+    if row_bytes < 256 {
+        return alike(&folded, least, threads);
+    }
+    // Bits that meet in folding change the similarity a little in either direction.
+    let found = alike(&folded, (least - FOLD_SLACK).max(least / 2.0), threads);
+    let row = |i: u32| &data[i as usize * row_bytes..][..row_bytes];
+    par::jobs(found.len().div_ceil(1024), threads, || (), |_, part| {
+        let pairs = &found[part * 1024..found.len().min((part + 1) * 1024)];
+        let checked = pairs.iter().filter_map(|&(i, j, _)| {
+            let (mut both, mut either) = (0, 0);
+            for (a, b) in row(i).iter().zip(row(j)) {
+                both += (a & b).count_ones();
+                either += (a | b).count_ones();
+            }
+            (both > 0 && both as f64 >= least * either as f64 - 1e-9).then(|| (i, j, both as f32 / either as f32))
+        });
+        checked.collect::<Vec<_>>()
+    })
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// Gives all pairs of which each row has at least `fewest` ones to `see`. With a `cut`, only pairs of
+/// a row before it and a row from it on.
+fn find(rows: &[[u8; 256]], ones: &[u32], cut: Option<usize>, fewest: u32, least: f64, threads: usize, see: &mut dyn FnMut(u32, u32, f32)) {
+    if cut.is_some_and(|cut| cut == 0 || cut == rows.len()) {
+        return;
+    }
+    let across = |i: usize, j: usize| cut.is_none_or(|cut| i < cut && j >= cut);
     let check = |i: usize, j: usize| {
         let both = shared(&rows[i], &rows[j]);
         let either = ones[i] + ones[j] - both;
@@ -76,7 +121,9 @@ fn find(rows: &[[u8; 256]], ones: &[u32], fewest: u32, least: f64, threads: usiz
         (both > 0 && ones[i].min(ones[j]) >= fewest && both as f64 >= least * either as f64 - 1e-9).then(|| (i as u32, j as u32, both as f32 / either as f32))
     };
     if rows.len() <= FEW {
-        return exact_small_baldi_fold(rows, ones, fewest, least, threads, see);
+        return exact_small_baldi_fold(rows, ones, fewest, least, threads, &mut |i, j, similarity| {
+            if across(i as usize, j as usize) { see(i, j, similarity) }
+        });
     }
 
     let filled = ones.iter().filter(|&&ones| ones > 0).count().max(1);
@@ -89,7 +136,8 @@ fn find(rows: &[[u8; 256]], ones: &[u32], fewest: u32, least: f64, threads: usiz
         if small.len() < rows.len() {
             let own: Vec<[u8; 256]> = small.iter().map(|&i| rows[i as usize]).collect();
             let sizes: Vec<u32> = small.iter().map(|&i| ones[i as usize]).collect();
-            find(&own, &sizes, fewest, least, threads, &mut |i, j, similarity| {
+            let cut = cut.map(|cut| small.partition_point(|&i| (i as usize) < cut));
+            find(&own, &sizes, cut, fewest, least, threads, &mut |i, j, similarity| {
                 if sizes[i as usize].min(sizes[j as usize]) < few { see(small[i as usize], small[j as usize], similarity) }
             });
         }
@@ -120,12 +168,16 @@ fn find(rows: &[[u8; 256]], ones: &[u32], fewest: u32, least: f64, threads: usiz
     drop(ranks);
 
     // Most pairs come from several tables.
-    let found = par::jobs(rows.len().div_ceil(span_len), threads, Vec::new, |pairs, span| {
+    let found = par::jobs(cut.unwrap_or(rows.len()).div_ceil(span_len), threads, Vec::new, |pairs, span| {
         pairs.clear();
         seeds.iter().for_each(|table| pairs.extend_from_slice(table.span(span)));
         pairs.sort_unstable();
         pairs.dedup();
-        pairs.iter().filter_map(|&pair| { let (i, j) = seeds::split(pair, span_len); check(span * span_len + i, j) }).collect::<Vec<_>>()
+        pairs.iter().filter_map(|&pair| {
+            let (i, j) = seeds::split(pair, span_len);
+            let i = span * span_len + i;
+            if across(i, j) { check(i, j) } else { None }
+        }).collect::<Vec<_>>()
     });
     drop(seeds);
     // Frees each part once it is copied, because the result may be large.
@@ -226,68 +278,20 @@ pub fn cross(queries: &[u8], corpus: &[u8], least: f64, threads: usize) -> Vec<(
         .collect();
     }
 
-    // For large M x N (hundreds of millions to trillions of pairs), use SIMD column-transposed
-    // `seeds::ranks` + flat CSR bucket tables over `[queries, corpus]` and verify only cross-partition `(q < M, c >= M)` pairs!
-    let m = q_rows.len();
-    let total = m + c_rows.len();
-    let mut all_rows = Vec::with_capacity(total);
-    all_rows.extend_from_slice(q_rows);
-    all_rows.extend_from_slice(c_rows);
-
-    let mut ones = vec![0u32; total];
+    // Otherwise search the queries and the corpus together, and keep only the pairs across them. Rows
+    // with few ones get tables of their own there.
+    let mut rows = Vec::with_capacity(q_rows.len() + c_rows.len());
+    rows.extend_from_slice(q_rows);
+    rows.extend_from_slice(c_rows);
+    assert!(rows.len() < u32::MAX as usize);
+    let mut ones = vec![0; rows.len()];
     par::rows(&mut ones, 1, threads, |start, out| {
-        out.iter_mut().zip(&all_rows[start..]).for_each(|(o, r)| *o = shared(r, r));
+        out.iter_mut().zip(&rows[start..]).for_each(|(out, row)| *out = shared(row, row));
     });
-    let mut folds = vec![Fold::default(); total];
-    par::rows(&mut folds, 1, threads, |start, out| {
-        out.iter_mut().zip(&all_rows[start..]).for_each(|(o, r)| *o = Fold::new(r));
-    });
-
-    let filled = ones.iter().filter(|&&o| o > 0).count().max(1);
-    let typical = (ones.iter().map(|&o| o as u64).sum::<u64>() as f64 / filled as f64).max(1.0);
-    let three_lanes = least < 0.48;
-    let tables = if three_lanes {
-        (16.0 / least.powi(3)).clamp(24.0, seeds::MOST_TABLES as f64) as usize
-    } else {
-        (TABLES / least.powi(seeds::JOINED as i32)).clamp(16.0, seeds::MOST_TABLES as f64) as usize
-    };
-    let limits = Sized { ones: &ones, part: (1.0 - least) / (1.0 + least), larger: 1.0 / least };
-    let mut ranks = seeds::ranks(&all_rows, typical * SMALL, threads);
-    ranks.narrow(|i| ones[i] > 0, threads);
-    let span_len = 1usize << total.max(2).ilog2().abs_diff(31).min(MAX_SPAN_BITS);
-    let rule = seeds::Rule { bucket: 2, near: 1, limits, span: span_len };
-    let seed_tables = if three_lanes {
-        seeds::seeds_3lane(&ranks, &folds, 0..tables, rule, threads)
-    } else {
-        seeds::seeds(&ranks, &folds, 0..tables, rule, threads)
-    };
-    drop(ranks);
-
-    // Only spans `[0 .. m.div_ceil(span_len)]` can have `i < m`, so pure `corpus x corpus` spans are skipped entirely!
-    let active_spans = m.div_ceil(span_len);
-    par::jobs(active_spans, threads, Vec::new, |pairs, span| {
-        pairs.clear();
-        seed_tables.iter().for_each(|table| pairs.extend_from_slice(table.span(span)));
-        pairs.sort_unstable();
-        pairs.dedup();
-        pairs
-            .iter()
-            .filter_map(|&pair| {
-                let (i_off, j) = seeds::split(pair, span_len);
-                let i = span * span_len + i_off;
-                if i >= m || j < m {
-                    return None;
-                }
-                let both = shared(&all_rows[i], &all_rows[j]);
-                let either = ones[i] + ones[j] - both;
-                (both > 0 && both as f64 >= least * either as f64 - 1e-9)
-                    .then(|| (i as u32, (j - m) as u32, both as f32 / either as f32))
-            })
-            .collect::<Vec<_>>()
-    })
-    .into_iter()
-    .flatten()
-    .collect()
+    let mut out = Vec::new();
+    let cut = q_rows.len();
+    find(&rows, &ones, Some(cut), 0, least, threads, &mut |i, j, similarity| out.push((i, j - cut as u32, similarity)));
+    out
 }
 
 /// Stateful incremental & low-latency `1-vs-N` / `M-vs-N` 2,048-bit Jaccard LSH + 512-bit Fold index.
@@ -410,10 +414,8 @@ impl Index {
         self.compute_row_ranks(row, &mut rk);
         cands.clear();
         for t in 0..self.num_tables {
-            if let Some(bkey) = self.table_bucket(&rk, t) {
-                if let Some(list) = self.tables[t].get(&bkey) {
-                    cands.extend_from_slice(list);
-                }
+            if let Some(list) = self.table_bucket(&rk, t).and_then(|bucket| self.tables[t].get(&bucket)) {
+                cands.extend_from_slice(list);
             }
         }
         cands.sort_unstable();
@@ -616,5 +618,51 @@ mod tests {
         let want = slow(&data, 0.22);
         let got = alike(data.as_flattened(), 0.22, 4);
         assert!(got.len() as f64 >= 0.92 * want.len() as f64, "low-J recall: {} of {}", got.len(), want.len());
+    }
+
+    /// Above the size that `cross` compares in full, rows with few ones need tables of their own.
+    #[test]
+    fn large_cross_finds_sparse_rows() {
+        let all = rows(14_000);
+        for cut in [5_000, 7_000] {
+            let (queries, corpus) = all.split_at(cut);
+            assert!(queries.len() * corpus.len() > 40_000_000);
+            let want: Vec<_> = slow(&all, 0.8).into_iter().filter(|&(i, j, _)| (i as usize) < cut && j as usize >= cut).collect();
+            let mut got = cross(queries.as_flattened(), corpus.as_flattened(), 0.8, 4);
+            got.sort_unstable_by_key(|pair| (pair.0, pair.1));
+            got.iter_mut().for_each(|pair| pair.1 += cut as u32);
+            assert!(got.iter().all(|pair| want.contains(pair)), "wrong pair");
+            assert!(got.windows(2).all(|pair| (pair[0].0, pair[0].1) < (pair[1].0, pair[1].1)), "listed twice");
+            assert!(got.len() as f64 >= 0.97 * want.len() as f64, "{} of {}", got.len(), want.len());
+            let few = |pairs: &[(u32, u32, f32)]| pairs.iter().filter(|pair| all[pair.0 as usize].iter().map(|b| b.count_ones()).sum::<u32>() < 60).count();
+            assert!(few(&want) > 20 && few(&got) as f64 >= 0.95 * few(&want) as f64, "{} of {} sparse", few(&got), few(&want));
+        }
+    }
+
+    #[test]
+    fn wide_rows_are_exact() {
+        // 4,096 bits, of which the halves would meet when folded.
+        let (first, second) = (rows(5_000), rows(10_000));
+        for bytes in [21, 64, 128, 512] {
+            let data: Vec<u8> = first.iter().zip(&second[5_000..]).flat_map(|(a, b)| [*a, *b].concat()[256 - bytes / 2..][..bytes].to_vec()).collect();
+            let row = |i: usize| &data[i * bytes..(i + 1) * bytes];
+            let mut want = Vec::new();
+            for i in 0..5_000 {
+                for j in i + 1..5_000 {
+                    let (mut both, mut either) = (0, 0);
+                    for (a, b) in row(i).iter().zip(row(j)) {
+                        both += (a & b).count_ones();
+                        either += (a | b).count_ones();
+                    }
+                    if both > 0 && both as f64 / either as f64 >= 0.7 - 1e-12 {
+                        want.push((i as u32, j as u32, both as f32 / either as f32));
+                    }
+                }
+            }
+            let mut got = alike_wide(&data, bytes, 0.7, 4);
+            got.sort_unstable_by_key(|pair| (pair.0, pair.1));
+            assert!(got.iter().all(|pair| want.binary_search_by_key(&(pair.0, pair.1), |t| (t.0, t.1)).is_ok_and(|at| want[at] == *pair)), "wrong pair at {bytes}");
+            assert!(got.len() as f64 >= 0.95 * want.len() as f64, "{} of {} at {bytes}", got.len(), want.len());
+        }
     }
 }

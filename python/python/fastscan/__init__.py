@@ -1,9 +1,7 @@
-"""fastscan: Sub-second text deduplication, code clone detection & billion-pair binary similarity joins.
+"""Finds all similar pairs among many texts, code files or binary fingerprints.
 
-Includes 1-line drop-in compatibility shims for:
-- SemHash (`from fastscan import SemHash`)
-- datasketch (`from fastscan.compat.datasketch import MinHash, MinHashLSH`)
-- FPSim2 / RDKit Taylor-Butina (`fastscan.tanimoto_matrix`, `fastscan.butina_cluster`)
+`SemHash`, `tanimoto_matrix`, `butina_cluster` and `fastscan.compat.datasketch` follow the interfaces of other
+libraries. They compare words and bits, not meanings: unlike the original, `SemHash` uses no language model.
 """
 
 from dataclasses import dataclass
@@ -22,14 +20,18 @@ from ._fastscan import (
 
 @dataclass
 class DeduplicationResult:
-    """Drop-in result object matching MinishLab SemHash's `DeduplicationResult`."""
+    """Records to keep, the others, and the pairs `(record, record, similarity)`."""
     selected: List[Any]
     filtered: List[Any]
     duplicate_pairs: List[Tuple[int, int, float]]
 
 
 class SemHash:
-    """1-line drop-in replacement for `semhash.SemHash` powered by `OPH-2048` + `fastscan::alike`."""
+    """Finds near-duplicate records with the interface of `semhash.SemHash`.
+
+    The similarity is the Jaccard similarity of groups of `ngram` words. Texts with the same meaning in other
+    words do not count as duplicates, and thresholds for the original `SemHash` do not carry over.
+    """
 
     def __init__(self, records: Sequence[Any], texts: List[str], columns: Optional[Sequence[str]] = None, ngram: int = 5):
         self._records = list(records)
@@ -58,20 +60,21 @@ class SemHash:
         ngram: int = 5,
         **_: Any,
     ) -> "SemHash":
+        records = list(records)
         texts = cls._extract_texts(records, columns)
         return cls(records=records, texts=texts, columns=columns, ngram=ngram)
 
-    def self_deduplicate(self, threshold: float = 0.85, verify_exact: bool = False, threads: int = 0) -> DeduplicationResult:
+    def self_deduplicate(self, threshold: float = 0.85, verify_exact: bool = True, threads: int = 0) -> DeduplicationResult:
         kept_idx, pairs = dedup_texts(self._texts, threshold=threshold, ngram=self._ngram, verify_exact=verify_exact, threads=threads)
         kept_set = set(kept_idx)
         selected = [self._records[i] for i in kept_idx]
         filtered = [self._records[i] for i in range(len(self._records)) if i not in kept_set]
         return DeduplicationResult(selected=selected, filtered=filtered, duplicate_pairs=pairs)
 
-    def deduplicate(self, records: Sequence[Any], threshold: float = 0.85, threads: int = 0) -> DeduplicationResult:
+    def deduplicate(self, records: Sequence[Any], threshold: float = 0.85, threads: int = 0, verify_exact: bool = True) -> DeduplicationResult:
         q_records = list(records)
         q_texts = self._extract_texts(q_records, self._columns)
-        clean_idx, pairs = cross_dedup_texts(q_texts, self._texts, threshold=threshold, ngram=self._ngram, threads=threads)
+        clean_idx, pairs = cross_dedup_texts(q_texts, self._texts, threshold=threshold, ngram=self._ngram, threads=threads, verify_exact=verify_exact)
         clean_set = set(clean_idx)
         selected = [q_records[i] for i in clean_idx]
         filtered = [q_records[i] for i in range(len(q_records)) if i not in clean_set]
@@ -82,8 +85,10 @@ FastHash = SemHash
 
 
 def tanimoto_matrix(fps: Any, threshold: float = 0.8, threads: int = 0):
-    """Computes a symmetric sparse Tanimoto matrix from a 2-D `uint8` NumPy array (`N x B`, e.g. `N x 256` or `N x 128`).
-    Returns a `scipy.sparse.csr_matrix` if SciPy is installed, otherwise `(n, pairs)`.
+    """Tanimoto similarities of at least `threshold` between the rows of a 2-D `uint8` array, without the diagonal.
+
+    Returns a symmetric `scipy.sparse.csr_matrix`, or `(n, pairs)` without SciPy. Values are exact, but a few
+    pairs may be missing.
     """
     import numpy as np
 
@@ -106,12 +111,15 @@ def tanimoto_matrix(fps: Any, threshold: float = 0.8, threads: int = 0):
 
 
 def butina_cluster(fps: Any, cutoff: float = 0.8, threads: int = 0) -> List[Tuple[int, ...]]:
-    """Drop-in replacement for RDKit's O(N^2) Taylor-Butina workflow (`cutoff` = Tanimoto similarity threshold,
-    equivalent to `distThresh = 1.0 - cutoff` in `Butina.ClusterData`). Scales to millions of molecules.
+    """Taylor-Butina clusters of fingerprints, each with its centre first.
+
+    `cutoff` is a similarity, so it is `1 - distThresh` of RDKit's `Butina.ClusterData`.
     """
     import numpy as np
 
     arr = np.ascontiguousarray(fps, dtype=np.uint8)
+    if arr.ndim != 2:
+        raise ValueError("fps must be a 2-D uint8 array of shape (N, row_bytes)")
     n, row_bytes = arr.shape
     pairs = alike_bytes(arr.tobytes(), row_bytes=row_bytes, similarity=cutoff, threads=threads)
 
