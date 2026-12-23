@@ -4,11 +4,15 @@ use fastscan::alike;
 use fastscan::cli::{self, OrFail, fail};
 use fastscan::clones;
 use fastscan::dedup;
+use fastscan::discover;
 use fastscan::fingerprint;
 use fastscan::join;
+use fastscan::mars;
 use fastscan::par;
 use fastscan::pmdm;
+use fastscan::quant;
 use fastscan::search;
+use fastscan::studio;
 
 use std::io::Write;
 use std::time::Instant;
@@ -22,12 +26,35 @@ fastscan finds all similar pairs among millions of items without comparing them 
   fastscan pmdm-lint IN.xml...           pre-deposit PubMed / JATS XML carried-over abstract linter
   fastscan hook                          for coding agents: checks each edit for repeated code
 
-The first four explain their options with --help. For fingerprints in files:
+The first four explain their options with --help. On recordings and other signals:
+
+  fastscan discover IN.sac|IN.wav [OUT_DIR] [SIMILARITY] [THREADS]
+                                         repeating moments in one recording, and their stacks
+  fastscan studio IN.sac|IN.wav [PORT] [THREADS] [ATLAS_DIR]
+                                         the same, to look through in a browser
+  fastscan mars [CACHE_DIR] [VIZ_DIR] [THREADS]
+                                         the whole NASA InSight mission on Mars, 2019-2022
+  fastscan mars-density [CACHE_DIR] [TSV] [OUT.json]
+                                         how closely those families repeat, for the paper
+  fastscan quant [CACHE_DIR] [VIZ_DIR] [THREADS] [--serve PORT]
+                                         repeating moments in market prices
+  fastscan quant-live [--capital N] [--mode maker|taker] [--neutral]
+                                         the same on prices as they arrive, without trading
+  fastscan coinbase-paper [--capital N] [--daemon --interval 300] [--status]
+                                         the same against Coinbase prices, on paper only
+
+For fingerprints in files:
 
   fastscan alike IN.fps OUT.tsv SIMILARITY [THREADS]
   fastscan pairs IN.fp OUT_PREFIX LEAST NEAR [THREADS]
   fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS
   fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]";
+
+/// Where the InSight recordings are kept between runs.
+fn mars_cache() -> String {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    format!("{home}/.cache/fastscan/mars_insight")
+}
 
 /// Names, fingerprints and bytes per fingerprint of a chemfp FPS file, whose lines have a hexadecimal
 /// number, a tab and a name.
@@ -231,10 +258,42 @@ fn main() {
         (Some("pmdm-lint"), _) => {
             pmdm::run_cli(&args[2..]);
         }
+        (Some("discover"), 3..=6) => {
+            let out_dir = args.get(3).filter(|path| *path != "-").map(String::as_str);
+            let similarity = if args.len() >= 5 { real(4) } else { 0.42 };
+            discover::run_cli(&args[2], out_dir, similarity, if args.len() >= 6 { whole(5) } else { 0 });
+        }
+        (Some("studio"), 3..=6) => {
+            let port = if args.len() >= 4 { whole(3) as u16 } else { 7878 };
+            let threads = if args.len() >= 5 { whole(4) } else { 0 };
+            studio::serve(&args[2], port, threads, args.get(5).map(String::as_str));
+        }
+        (Some("mars"), 2..=5) => {
+            let cache = mars_cache();
+            let cache_dir = args.get(2).map(String::as_str).unwrap_or(&cache);
+            let viz_dir = args.get(3).map(String::as_str).unwrap_or("viz");
+            mars::run_mars_census_cli(cache_dir, viz_dir, if args.len() >= 5 { whole(4) } else { 0 });
+        }
+        (Some("mars-density"), 2..=5) => {
+            let cache = mars_cache();
+            let cache_dir = args.get(2).map(String::as_str).unwrap_or(&cache);
+            let tsv = args.get(3).map(String::as_str).unwrap_or("paper/family_requests.tsv");
+            let out = args.get(4).map(String::as_str).unwrap_or("paper/paper_density_data.json");
+            mars::run_mars_paper_density_cli(cache_dir, tsv, out);
+        }
+        (Some("quant"), _) => {
+            quant::run_quant_cli(&args[2..]);
+        }
+        (Some("quant-live"), _) => {
+            quant::live::run_quant_live_cli(&args[2..]);
+        }
+        (Some("coinbase-paper" | "coinbase-live"), _) => {
+            quant::coinbase::run_coinbase_paper_cli(&args[2..]);
+        }
         (Some("hook"), 2) => {
             clones::run_hook();
         }
-        (Some(command @ ("fingerprint" | "pairs" | "alike" | "search")), _) => {
+        (Some(command @ ("fingerprint" | "pairs" | "alike" | "search" | "discover" | "studio" | "mars" | "mars-density")), _) => {
             fail(format_args!("wrong number of arguments for {command}\n\n{USAGE}"));
         }
         (Some(command), _) => {

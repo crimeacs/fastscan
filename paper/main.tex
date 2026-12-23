@@ -1,0 +1,361 @@
+\documentclass[twocolumn,10pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathpazo}
+\usepackage[scaled=0.90]{helvet}
+\usepackage{courier}
+\usepackage[margin=0.72in,top=0.76in,bottom=0.80in,columnsep=0.24in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+
+\definecolor{accentnavy}{HTML}{1E3A5F}
+\definecolor{slatebox}{HTML}{F8FAFC}
+\definecolor{slateborder}{HTML}{CBD5E1}
+
+\captionsetup{font={small},labelfont={bf},skip=5pt}
+\setlength{\parskip}{2pt}
+\renewcommand{\arraystretch}{1.12}
+
+\title{\vspace{-1.35em}\textbf{\Large Quadrillion-Pair Blind Waveform Census of the Complete Four-Year NASA InSight Martian Seismic Archive: Daytime Wavepackets, Orbital-Year Regolith Fracture Clocks, and Oblique-Pendulum Polarization Biases}}
+
+\author{
+  \textbf{Artemii Novoselov}\thanks{Open-source implementation, complete multiplet catalog, and interactive four-year Martian seismic observatory included in the \texttt{fastscan} repository (\url{https://github.com/crimeacs/fastscan}).} \\[3pt]
+  \small Independent Researcher \quad $\cdot$ \quad \texttt{fastscan} Planetary Seismology Working Paper (arXiv Preprint)
+}
+\date{\small December 2026}
+
+\begin{document}
+
+\twocolumn[{
+\begin{@twocolumnfalse}
+\maketitle
+\vspace{-1.65em}
+\begin{abstract}
+\noindent
+Single-station planetary seismology on Mars is fundamentally asymmetric: during the ten sunlit hours of convective atmospheric turbulence ($07{:}30$--$17{:}30$ Local Mean Solar Time, LMST; $41.7\%$ of every Martian day), seismic background noise at Elysium Planitia rises by $20$--$30$~dB and detections of non-thermal marsquakes in the official Marsquake Service (MQS) Version~14 catalog drop by $91.2\%$ ($116 / 1{,}323$ events). Exhaustive blind template discovery across the complete four-year continuous three-component Very Broad Band archive (\texttt{XB.ELYSE}, Sols $76$--$1440$, $19.06$~GB at $20$~sps) has previously been computationally intractable, requiring $>10^{15}$ pairwise multi-channel waveform comparisons while surviving $>3 \times 10^5$ thermoelastic instrument glitches. Here we introduce a zero-dependency SIMD-accelerated spectral-polarization 2-D Haar binary similarity engine (\texttt{fastscan}) that encodes $100\%$ of the four-year mission across five unstrided multiscale passbands ($0.18$--$1.05$ to $3.20$--$8.20$~Hz; patch lengths $9.40$--$230.4$~s, steps $2.0$--$12.8$~s) into $119{,}354{,}039$ local-MAD-normalized $2{,}048$-bit fingerprints and evaluates the resulting $1.97 \times 10^{15}$-pair search space---augmented by a $1$-frame-stepped ($0.20$--$6.4$~s) shift-invariant multi-phase cross-join ($40{,}125$ phase anchors) against all $1{,}316$ MQS non-thermal marsquakes---in $197.0$~s join time ($322.7$~s end-to-end) within $<5$~GB RAM on a single 18-core laptop processor. After pre-quarantining $344{,}512$ single-pendulum thermal pops, rejecting $937$ three-pendulum step-response clusters via kurtosis screening ($\kappa > 14.5$), enforcing epicentral co-location against $2.4$~Hz receiver-ringdown degeneracy, and calibrating false discovery rates against $7{,}840$ time-reversed three-component waveform null trials ($\mu_0 = 0.146 \pm 0.065$, $P_{99} = 0.325$), we verify $104$ phase-coherent repeating waveform families ($2{,}776$ arrivals, $2{,}585$ uncataloged, $2{,}199$ daytime) and uncover five empirical results: (1) $23$ subsurface and waveguide-coupled repeating multiplets and doublets ($191$ arrivals, $172$ uncataloged, $74$ daytime, $+5.5\sigma$ to $+21.6\sigma$ above null), including multi-year Cerberus Fossae multiplets linking \texttt{S0314b}/\texttt{S0439a}/\texttt{S1133c} ($\Delta = 30.0^\circ$, $819$~sols) and \texttt{S0325b}/\texttt{S1015f} ($\Delta = 27.5^\circ$, $690$~sols), daytime-piercing high-frequency repeaters around \texttt{S0303a} ($N{=}18$, $15$~daytime) and \texttt{S1047a} ($N{=}7$, $6$~daytime), and a diurnal-blind $0.36$~Hz mantle multiplet ($R = 0.33$, $p = 0.51$); (2) three solar-locked \texttt{S}-prefixed MQS entries (\texttt{S0436a}, \texttt{S1193a}, and unlocatable pre-dawn entry \texttt{S1157b}) exposed as $13$--$100$-event diurnal thermal or convective surface repeaters ($p \le 1.3 \times 10^{-5}$); (3) $36$ dusk Super High Frequency ($4.6$--$6.7$~Hz) fracture clocks ($374$ arrivals) that shut off by $99.3\%$ during perihelion dust winters ($L_s \in [225^\circ, 360^\circ]$) and reactivate $1.00$~Martian year ($\sim 668$~sols) later across up to $53$ repeats at inter-year waveform correlations of $C_{3\mathrm{C}} = 0.91$--$0.93$ ($z = +61.0\sigma$); (4) $42$ midday convective vortex ground-tilt corridors ($2{,}002$ events); and (5) $66$ of $1{,}316$ ($5.0\%$) published MQS \texttt{S}-event windows containing unflagged single-pendulum glitches ($89.4\%$ on \texttt{02.BHW}, collinear with the $75^\circ$ Cerberus Fossae back-azimuth; up to $91.7^\circ$ off-axis pull on \texttt{S1084b}).
+\end{abstract}
+
+\vspace{0.25em}
+\noindent\fcolorbox{slateborder}{slatebox}{%
+\parbox{0.978\textwidth}{\small
+\textbf{Plain Language Summary.} For four Earth years ($1{,}364$ Martian days), NASA's InSight lander listened for Marsquakes with a single ultra-sensitive seismometer. Every morning when sunlight heated the Martian plains, howling winds blinded the sensor for ten hours, hiding $91\%$ of daytime seismic activity, while $70^\circ$C evening temperature drops made the instrument itself pop and creak hundreds of thousands of times. By encoding every two to twelve seconds of the four-year mission across five timescales into $119$~million compact binary ``wave-shape fingerprints'' and comparing nearly two quadrillion pairs in just over three minutes, we uncovered $104$ families of identical ground vibrations repeating across years ($2{,}776$ arrivals). Phase-aligned averaging cancels chaotic daytime wind to expose $23$ subsurface and waveguide-coupled repeating families---including Cerberus Fossae quakes repeating a full Martian year apart---alongside surface rock fractures that crack $53$ times at sunset, fall $99.3\%$ silent when winter dust storms insulate the dusk sky, and wake back up one Martian year ($668$ Martian days) later with $93\%$ identical waveforms. Finally, checking the sensor's three internal tilted springs directly inside published NASA Marsquake windows revealed $66$ official events where one cold spring popped alone---capable of swinging Mars's single-lander seismic compass by up to $92^\circ$.
+}}
+\vspace{0.15em}
+\end{@twocolumnfalse}
+}]
+
+\section{Introduction}
+
+Between February 2019 (Sol~76, following Wind and Thermal Shield deployment) and December 2022 (Sol~1440), the Seismic Experiment for Interior Structure (SEIS) aboard NASA's InSight lander recorded the first continuous broadband three-component ground-motion archive on Mars at station \texttt{XB.ELYSE} ($4.5024^\circ\mathrm{N}$, $135.6234^\circ\mathrm{E}$ in western Elysium Planitia) \cite{Lognonne2019SEIS,Banerdt2020InSight,Giardini2020Seismicity}. Analysis of this single-station record by the Marsquake Service (MQS) yielded $2{,}715$ cataloged events in the final Version~14 release \cite{Clinton2021Catalog,Ceylan2021Companion,Ceylan2022Catalog,MQS2023V14}, constraining the Martian crustal thickness, shallow sedimentary layering, meteoroid impact flux, and liquid core radius \cite{Lognonne2020Crust,Stahler2021Core,Hobiger2021Resonance,Garcia2022Craters,Posiolova2022Impacts,Daubar2024Impacts,Zenhausern2024Impacts}.
+
+Despite these milestones, the Martian seismic catalog is shaped by two severe environmental and instrumental biases that lack terrestrial counterparts:
+\begin{enumerate}
+  \item \textbf{The 10-Hour Daytime Convective Wind Blind Spot.} Because SEIS rests directly on the Martian regolith beneath a surface Wind and Thermal Shield rather than in a deep borehole, solar-driven convective boundary-layer turbulence elevates ambient seismic noise by $20$--$30$~dB every morning from $\sim 07{:}30$ to $17{:}30$~LMST \cite{Lognonne2020Crust,Charalambous2021Comodulation,Clinton2021Catalog,Ceylan2022Catalog,Stott2022ML}. Across all $1{,}323$ non-Super-High-Frequency (\texttt{S}-prefixed) events in MQS V14, only $116$ ($8.8\%$) occur inside this $10$-hour sunlit interval ($41.7\%$ of the Martian day), implying that $\sim 91\%$ of low- and moderate-amplitude daytime seismic arrivals are masked by atmospheric noise (Figure~\ref{fig:matrix}a,b,d; consistent with machine-learning atmospheric noise models showing median-amplitude marsquakes are detectable only $45$--$50\%$ of the Martian day \cite{Stott2022ML}).
+  \item \textbf{Thermoelastic Glitches and Oblique-Axis Coupling.} Diurnal surface temperature excursions of $70$--$100$~K drive continual internal stress relaxations within the Very Broad Band (VBB) sensor assembly, tether, and shielding \cite{Scholz2020Glitches,Ceylan2021Companion}. Because SEIS records ground velocity on three identical oblique pendulums (\texttt{02.BHU}, \texttt{02.BHV}, \texttt{02.BHW}) tilted $\sim 29.4^\circ$ from horizontal at azimuths $135.1^\circ$, $15.0^\circ$, and $255.0^\circ$ \cite{Lognonne2019SEIS}, a thermal step relaxation isolated to a single oblique pendulum projects simultaneously onto vertical ($Z$), north ($N$), and east ($E$) geographic channels after coordinate rotation---mimicking polarized ground motion unless audited in native $(U,V,W)$ pendulum space \cite{Scholz2020Glitches,Zenhausern2022BAz}.
+\end{enumerate}
+
+On Earth, matched-filter template correlation \cite{Gibbons2006Correlation} and Locality-Sensitive Hashing (LSH) similarity search such as Fingerprint And Similarity Thresholding (FAST) \cite{Yoon2015FAST,Indyk1998LSH,Charikar2002Rounding} routinely lower detection thresholds by $5$--$10$~dB by exploiting the fact that stochastic noise does not reproduce multi-second dispersed wavepackets across separated epochs. On Mars, targeted template matching within the first Martian year grouped dusk Super High Frequency thermal events into $16$ seasonal clusters \cite{Dahmen2021SHF,Compaire2021CWI}, atmospheric-noise subtraction recovered $39$ additional events \cite{Stott2022ML}, and deep-learning denoising of cataloged low-frequency events identified overlapping Cerberus Fossae doublets \cite{Dahmen2024Denoising}. However, scaling blind all-pairs ($N \times N$) multi-component waveform discovery across $100\%$ of InSight's four continuous Earth years across multiple frequency and window-duration regimes requires evaluating $\sum \binom{N_s}{2} \approx 1.97 \times 10^{15}$ candidate window pairs ($N = 1.19 \times 10^8$ overlapping windows across five unstrided scales) while preventing hundreds of thousands of repeating instrument glitches and lander resonances from overwhelming genuine lithosphere and surface signals.
+
+In this paper, we present the first complete-mission ($100\%$ duty-cycle, Sols~$76$--$1440$) five-scale blind all-pairs and shift-invariant MQS-anchored binary waveform similarity census of Mars. Section~\ref{sec:methods} details our native $(U,V,W)$ pre-quarantine, five-scale local-MAD three-component spectral-polarization 2-D Haar fingerprinting, sharded rank-sum LSH join and $1$-frame multi-phase cross-join architecture, hardware-calibrated algorithmic scaling, and time-reversed three-component null calibration. Section~\ref{sec:results} presents our empirical findings across subsurface multiplets, solar-locked catalog entries, multi-Martian-year regolith fracture clocks, convective dust-devil corridors, MQS V14 single-pendulum polarization biases, and a systematic step/window-length sensitivity ablation, followed by geophysical implications and single-station limitations in Section~\ref{sec:discussion}.
+
+\begin{figure*}[!tp]
+  \centering
+  \includegraphics[width=0.91\textwidth]{figures/fig1_mission_matrix.pdf}
+  \caption{\textbf{Complete-mission (Sols 76--1440) 1-Sol SEIS ambient noise field, daytime blind-spot recovery, multi-year family recurrence timelines, and seasonal--diurnal kernel density.} \textbf{(a)} Left: Daily ($1{,}365$-sol $\times$ $15$-min LMST) $0.5$--$6$~Hz ambient ground-velocity noise field ($\Delta\mathrm{dB}$ relative to the $P_{10}$ nocturnal quiet floor; telemetry blackouts during the Sol~$268$--$287$ MY~35 solar conjunction, Sol~$1108$--$1128$ dust-storm safe mode, and late-mission power cycling in light slate), overlaid with astronomical sunset/sunrise curves (dashed cyan/dotted white), MQS V14 non-SHF detections ($N=1{,}323$, translucent white dots; $91.2\%$ nocturnal), and all $191$ phase-verified \texttt{D01} subsurface/waveguide multiplet arrivals (gold circles inside $07{:}30$--$17{:}30$~LMST convective wind, cyan circles at night). Right: Marginal 24-hour von Mises diurnal probability density demonstrating a $4.4\times$ recovery of sunlit seismic arrivals ($8.8\%$ in MQS V14 vs.\ $38.7\%$ across \texttt{D01} multiplets, approaching the $41.7\%$ uniform $10/24$~hr daytime fraction; orange shaded curve shows \texttt{D03b} midday vortex activity). \textbf{(b)} Synchronized 7-sol rolling daily noise percentiles ($P_{10}$ night floor, $P_{50}$, and $P_{90}$ daytime wind; $28.8$~dB median diurnal dynamic range), capturing nocturnal noise elevation during perihelion dust winters ($L_s > 225^\circ$, shaded amber). \textbf{(c)} Horizontal mission recurrence timelines for $15$ representative repeating families across \texttt{D01} subsurface/Cerberus Fossae multiplets (linking \texttt{S0314b}/\texttt{S0439a}/\texttt{S1133c} and \texttt{S0325b}/\texttt{S1015f} across $>1$~Martian year), \texttt{D02} solar-locked \texttt{S}-MQS forensic clusters (\texttt{S0436a}, \texttt{S1193a}, \texttt{S1157b}), and \texttt{D03a} dusk regolith fracture clocks (showing synchronous $>500$-sol dust-winter silence followed by MY~36 reactivation). \textbf{(d)} Periodic 2-D $(L_s \times \text{LMST})$ Gaussian kernel density of MQS SHF fractures ($N=1{,}392$, blue-green) versus non-SHF marsquakes ($N=1{,}323$, amber contours), quantifying the $99.3\%$ dusk fracture shutoff ($7$ vs.\ $1{,}218$ events) across $L_s \in [225^\circ, 360^\circ]$. \textbf{(e)} Empirical 2-D $(L_s \times \text{LMST})$ single-pendulum thermal-glitch rate (quarantined 1-axis pops/hr) co-modulated with $+10$ and $+19$~dB wind iso-power contours.}
+  \label{fig:matrix}
+\end{figure*}
+
+\section{Data and Computational Methodology}
+\label{sec:methods}
+
+\subsection{Complete-Mission VBB Archive and Native Oblique-Pendulum Quarantine}
+
+We retrieved $100\%$ of continuous $20$~sps raw three-component VBB velocity recordings (\texttt{XB.ELYSE.02.BHU}, \texttt{02.BHV}, \texttt{02.BHW}; $19.057$~GB across $92$ contiguous $15$-day miniSEED epochs, excluding two solar-conjunction telemetry blackouts) from the InSight Mars SEIS Data Service \cite{InSightSEISData2019}, together with the complete QuakeML specification of MQS Catalogue V14 ($2{,}715$ events: $1{,}392$ \texttt{SUPER\_HIGH\_FREQUENCY}, $989$ \texttt{2.4\_HZ}, $162$ \texttt{HIGH\_FREQUENCY}, $74$ \texttt{VERY\_HIGH\_FREQUENCY}, $59$ \texttt{LOW\_FREQUENCY}, and $39$ \texttt{BROADBAND}; $656$ with explicit $P/S$ or $Pg/Sg$ arrival picks; $26$ with Grade~A/B back-azimuths) \cite{MQS2023V14}.
+
+Let $\mathbf{u}(t) = [u_U(t), u_V(t), u_W(t)]^\top$ denote raw oblique pendulum outputs along unit sensor axes $\hat{\mathbf{e}}_k = [-\sin\delta_k,\, \cos\delta_k\cos\alpha_k,\, \cos\delta_k\sin\alpha_k]^\top$ in $(Z,N,E)$ coordinates, with $(\alpha_U,\delta_U) = (135.1^\circ, -29.4^\circ)$, $(\alpha_V,\delta_V) = (15.0^\circ, -29.2^\circ)$, and $(\alpha_W,\delta_W) = (255.0^\circ, -29.7^\circ)$ \cite{Lognonne2019SEIS}. Prior to geographic rotation $\mathbf{v}_{ZNE}(t) = \mathbf{R}^{-1}\mathbf{u}(t)$, we evaluate the instantaneous single-pendulum high-frequency energy dominance over sliding $3.5$~s ($70$-sample) first-difference windows:
+\begin{equation}
+  f_{\max}(t) = \frac{\max_{k \in \{U,V,W\}} \sum_{m=0}^{M-1} \bigl(\Delta_2 u_k[t+m]\bigr)^2}{\sum_{k \in \{U,V,W\}} \sum_{m=0}^{M-1} \bigl(\Delta_2 u_k[t+m]\bigr)^2},
+  \label{eq:fmax}
+\end{equation}
+where $\Delta_2 u_k[n] \equiv u_k[n] - u_k[n-2]$ ($0.10$~s difference). True three-dimensional elastic ground motion distributes kinetic energy across at least two non-orthogonal oblique axes ($f_{\max} \approx 0.34$--$0.57$), whereas an internal VBB suspension or feedback glitch isolated to one pendulum concentrates $>80\%$ of step-derivative energy on a single leg ($f_{\max} > 0.80$) \cite{Scholz2020Glitches}. Across Sols~$76$--$1440$, this detector flags and masks ($\pm 14$~s quarantine) $344{,}512$ single-pendulum glitches whose diurnal rate peaks sharply at dusk cooling ($17{:}00$--$19{:}00$~LMST; $30{,}264$~hr$^{-1}$ mission-integrated) and pre-dawn contraction ($04{:}00$--$05{:}00$~LMST; $24{,}922$~hr$^{-1}$), dropping six-fold during stable midday heating (Figure~\ref{fig:matrix}e). Any window exhibiting first-difference step kurtosis $>26.0$ or telemetry dropouts is similarly masked prior to fingerprinting.
+
+\begin{table}[!t]
+  \centering
+  \caption{Five-scale unstrided ($1\times$) spectral-polarization 2-D Haar fingerprinting parameters across Sols~$76$--$1440$ ($20$~sps, $K=200$ active bits out of $2{,}048$).}
+  \label{tab:layers}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    Scale / Layer & Band (Hz) & Win / Lag & Patch / Step & Rows ($N$) & Blind / MQS \\
+    \midrule
+    Teleseismic $P{+}S$ & $0.18$--$1.05$ & $32.0 / 6.4$~s & $230.4 / 12.8$~s & $5.27\times 10^6$ & $134 / 78$ \\
+    Low-Freq.\ Mantle & $0.25$--$1.45$ & $25.6 / 2.0$~s & $87.6 / 10.0$~s & $8.31\times 10^6$ & $134 / 98$ \\
+    $2.4$~Hz Resonance & $1.45$--$3.45$ & $6.4 / 0.6$~s & $25.0 / 3.0$~s & $2.84\times 10^7$ & $128 / 96$ \\
+    High-Freq.\ Crust & $3.20$--$7.80$ & $4.0 / 0.5$~s & $19.5 / 2.5$~s & $3.41\times 10^7$ & $126 / 96$ \\
+    Impulsive Short & $1.60$--$8.20$ & $3.2 / 0.2$~s & $9.40 / 2.0$~s & $4.33\times 10^7$ & $134 / 98$ \\
+    \midrule
+    \textbf{Mission Total} & $0.18$--$8.20$ & --- & $9.4$--$230.4$~s & $\mathbf{1.19\times 10^8}$ & $\mathbf{1.97\times 10^{15}}$~pairs \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{2pt}
+  {\raggedright \scriptsize All five scales run at native $1\times$ step resolution in $5\times 10^6$-row shards ($<5$~GB RSS), augmented by $40{,}125$ $1$-frame-stepped ($0.20$--$6.4$~s) shift-invariant MQS phase anchors.\par}
+\end{table}
+
+\subsection{Five-Scale Spectral-Polarization 2-D Haar Fingerprints}
+
+To test how temporal window duration ($T_{\mathrm{patch}}$) and step resolution ($\Delta t$) govern planetary multiplet recovery across Mars's distinct wave-propagation regimes \cite{Giardini2020Seismicity,Hobiger2021Resonance,Dahmen2024Denoising}, we decompose continuous $(Z,N,E)$ records across five overlapping scales spanning $9.40$~s to $230.4$~s (Table~\ref{tab:layers}): (i) Teleseismic $P{+}S$ ($0.18$--$1.05$~Hz, $T_{\mathrm{patch}} = 230.4$~s to encompass both $P$ and $S$ wavetrains at Cerberus Fossae distances $t_S - t_P \approx 145$--$205$~s), (ii) Low-Frequency Mantle ($0.25$--$1.45$~Hz, $87.6$~s), (iii) $2.4$~Hz Subsurface Resonance \& Mid-Crust ($1.45$--$3.45$~Hz, $25.0$~s), (iv) High-Frequency Fractured Crust ($3.20$--$7.80$~Hz, $19.5$~s), and (v) Impulsive Short Transients ($1.60$--$8.20$~Hz, $9.40$~s, designed to prevent $20$--$25$~s of daytime wind from diluting the top-$K$ wavelet bits of $4$--$9$~s impacts and shallow micro-events). Within each short-time Hann-tapered Fourier frame, narrow $\pm 0.055$~Hz notches excise InSight's $1.0$~Hz integer electrical tick harmonics ($1, 2, \dots, 8$~Hz) \cite{Ceylan2021Companion}, and spectral power is weighted by $f^2$ (acceleration power) so $1/f^2$ atmospheric pressure tilt does not saturate low-frequency bins. Each frame forms a $32$-band composite vector ($12$ triangular bands on $Z$, $10$ on $N$, $10$ on $E$); $32$ consecutive frames assemble a $32 \times 32$ time-frequency-polarization patch, which undergoes a two-dimensional orthonormal Haar wavelet transform to $1{,}024$ coefficients.
+
+Crucially, global mission-wide whitening fails on Mars because daytime wind variance exceeds nighttime variance by up to $10^3$. We therefore normalize each wavelet coefficient $c \in \{0,\dots,1023\}$ against its rolling $\sim 2.5$-hour local Martian median $m_c$ and Median Absolute Deviation ($\mathrm{MAD}_c$):
+\begin{equation}
+  z_c(t) = \frac{W_c(t) - m_c(t)}{\mathrm{MAD}_c(t)},
+  \label{eq:mad}
+\end{equation}
+retaining the top $K = 200$ coefficients by $|z_c(t)|$ and encoding their index and sign into a sparse $2{,}048$-bit ($256$-byte) binary fingerprint ($b_c = 1$ if $z_c > 0$, $b_{c+1024} = 1$ if $z_c < 0$). Under independent uniform bit occupancy ($K = 200$ of $2{,}048$), two unrelated windows share $\mu_{\mathrm{rand}} = K^2 / 2048 = 19.53$ bits ($\sigma_{\mathrm{rand}} \approx 3.98$ bits); our blind thresholds ($126$--$134$ shared bits, Jaccard $J \in [0.46, 0.50]$) and MQS-anchored cross-join thresholds ($96$--$102$ bits, $J \in [0.32, 0.34]$) lie $>19\sigma$ above random bit collision.
+
+\subsection{Sharded Rank-Sum LSH Join and MQS-Anchored Cross-Join}
+
+Evaluating all $\sim 10^{14}$--$10^{15}$ pairs per layer via brute-force SIMD popcount would require weeks of compute. Instead, \texttt{fastscan} partitions each layer stream into $5 \times 10^6$-row ($1.28$~GB) shards and executes both within-shard diagonal joins (\texttt{join\_self}) and off-diagonal cross-shard joins (\texttt{join\_cross}) with bounded memory ($<5$~GB RSS):
+\begin{enumerate}
+  \item \textbf{Selective 5-Lane Rank-Sum Bucketing.} Using $128 \times 2{,}048$ ARM64 NEON bit-matrix transposition (\texttt{turn}), each fingerprint's first active bit rank $r_q \in \{0,\dots,31\}$ is extracted in parallel across $5$ independent random bit permutations per hash table. Only tuples satisfying $\sum_{q=1}^5 r_q < 31$ emit a $15$-bit bucket key, concentrating collisions among genuinely high-overlap fingerprints while suppressing stationary background noise buckets ($>1{,}400$ entries).
+  \item \textbf{Two-Round Narrowing and 512-Bit XOR-Fold Sifting.} Rows failing to collide in the first $22\%$ of tables are pruned from the remaining $78\%$ of tables. Candidate bucket pairs are pre-screened in $1.06$~cycles/pair via a lossless $512$-bit XOR-folded Hamming bound (\texttt{Fold::differ}) before exact $2{,}048$-bit NEON popcount (\texttt{vcntq\_u8}, $17.15$~cycles/pair).
+  \item \textbf{Spatio-Temporal Ridge Growing.} Because seismic wavepackets overlap across consecutive time steps, verified seed hits $(i,j)$ grow across $(i \pm 1, j \pm 1)$ diagonal neighbors above $0.87 \times b_{\min}$ using a zero-allocation $32{,}768$-slot open-addressed hash table (\texttt{FlatVisited}), then collapse to peak similarity per $4 \times 4$ frame cell and $\ge 120$~s inter-event separation.
+  \item \textbf{Stage~B Shift-Invariant $1$-Frame Multi-Phase MQS Cross-Join.} Because a $32$-column dyadic 2-D Haar transform recursively pairs frames $(2m, 2m{+}1)$, shifting an identical marsquake by $1$--$4$ STFT frames relative to an $s$-frame-stepped mission grid ($s \in \{2,5,10\}$) empirically reduces shared top-$200$ bits by $29\%$--$72\%$ (Section~\ref{sec:sensitivity}). Because any continuous arrival frame $f_B$ aligns within $\pm 0.5$ frame of some grid multiple $s k_B = f_B + r$ for a residue $r \in \{0,\dots,s-1\}$, we slice $\pm 3{,}200$~s local MAD intervals around every \texttt{S}-prefixed MQS V14 event, compute $1$-frame-stepped ($\Delta t_1 = 0.20$--$6.4$~s) fingerprints across all $s$ dyadic Haar phases ($40{,}125$ total phase anchors), execute \texttt{join\_cross} at $b_{\min} \in [78, 98]$ against $100\%$ of mission shards, and collapse hits across all phase copies of each MQS anchor into unified candidate multiplets.
+\end{enumerate}
+
+\begin{table}[!t]
+  \centering
+  \caption{Hardware-calibrated scaling of \texttt{fastscan} on Apple M5 Max ($4.06$~GHz P-cores, \texttt{RUSAGE\_INFO\_V6} hardware counters) versus exact SIMD, matrix-profile, and LSH baselines.}
+  \label{tab:scaling}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Benchmark / Method & Windows ($N$) & Pairs & Wall Time & Recall / Prec. \\
+    \midrule
+    \multicolumn{5}{@{}l}{\textit{21-Hour 1-Ch Seismic Calibration ($20$~Hz, $J \ge 0.40$, 8 threads)}} \\
+    \quad \textbf{\texttt{fastscan pairs}} & $75{,}588$ & $2.86\times 10^9$ & $\mathbf{56.0}$~\textbf{ms} & $99.94\% / 100\%$ \\
+    \quad Exact Fold512 + NEON & $75{,}588$ & $2.86\times 10^9$ & $921.9$~ms & $100\% / 100\%$ \\
+    \quad Exact L1-Tiled NEON & $75{,}588$ & $2.86\times 10^9$ & $1{,}772.5$~ms & $100\% / 100\%$ \\
+    \quad Apple AMX (\texttt{sgemm}) & $75{,}588$ & $2.86\times 10^9$ & $19{,}131$~ms & $100\% / 100\%$ \\
+    \quad C++20 \texttt{PPJoin} (8 thr) & $75{,}588$ & $2.86\times 10^9$ & $27{,}076$~ms & $100\% / 100\%$ \\
+    \quad \texttt{FAST-LSH} ($t{=}200$, ver.) & $75{,}588$ & $2.86\times 10^9$ & $339.0$~ms & $99.40\% / 100\%$ \\
+    \quad \texttt{STOMP} Matrix Profile & $1.51\times 10^6$~smp & --- & $402{,}000$~ms & 1-NN exact \\
+    \quad \texttt{SCAMP} (NVIDIA V100) & $1.51\times 10^6$~smp & --- & $11{,}300$~ms & 1-NN exact \\
+    \midrule
+    \multicolumn{5}{@{}l}{\textit{Multi-Station \& Complete-Mission Planetary Archives (18 threads)}} \\
+    \quad 1999 Hector Mine 9-Ch & $673{,}131$ & $2.27\times 10^{11}$ & $\mathbf{0.78}$~\textbf{s} & $289$ new foreshocks \\
+    \quad InSight 3-Scale Strided & $70{,}812{,}318$ & $1.02\times 10^{15}$ & $\mathbf{78.3}$~\textbf{s} & $65$ verified fam. \\
+    \quad \textbf{InSight 5-Scale $1\times$} & $\mathbf{119{,}354{,}039}$ & $\mathbf{1.97\times 10^{15}}$ & $\mathbf{322.7}$~\textbf{s}$^\ddagger$ & $\mathbf{104}$ \textbf{verified fam.} \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{2pt}
+  {\raggedright \scriptsize $^\ddagger$Includes $197.0$~s across all five unstrided LSH self-joins ($1.56 + 2.79 + 26.71 + 47.65 + 118.26$~s) + $40{,}125$-anchor multi-phase cross-joins, and $125.7$~s raw miniSEED 3-C verification, MQS pendulum audit, and $7{,}840$-trial null calibration.\par}
+\end{table}
+
+\subsection{Algorithmic Scaling and Honest Crossover Regimes}
+
+Table~\ref{tab:scaling} benchmarks \texttt{fastscan} against native C++20/ARM64 NEON, Apple AMX matrix-coprocessor, prefix-filtering (\texttt{PPJoin}), MinHash LSH (\texttt{FAST}), and CPU/GPU Matrix Profile (\texttt{STOMP}/\texttt{SCAMP}) baselines calibrated via \texttt{proc\_pid\_rusage} hardware cycle counters. On the $21$-hour $20$~Hz single-channel calibration benchmark ($N = 75{,}588$, $2.86 \times 10^9$ pairs at $J \ge 0.40$), \texttt{fastscan} requires $56.0$~ms ($1.307$~Gcyc, $0.78$~J) at $99.94\%$ recall and $100\%$ exact-verified precision---consuming $33.7\times$ fewer CPU cycles ($51.1\times$ less energy) than L1-tiled NEON popcount, $345.5\times$ fewer cycles than \texttt{PPJoin} (where uniform $\sim 9.8\%$ MAD-centered wavelet bit marginals leave $97.8\%$ of pairs unpruned), $6.1\times$ less wall time than exact-verified $200$-table \texttt{FAST-LSH} ($163\times$ vs.\ original C++ \texttt{FAST}), and $1{,}553\times$ less time than multi-threaded \texttt{STOMP} ($44\times$ faster than \texttt{SCAMP} on an NVIDIA V100 GPU). Across $100\%$ of NASA InSight's four-year archive, the baseline 3-scale strided join ($70.81 \times 10^6$ fingerprints) completes in $26.8$~s ($78.3$~s end-to-end), while the full 5-scale unstrided join ($119.35 \times 10^6$ fingerprints, $1.97 \times 10^{15}$ pairs) completes in $197.0$~s ($322.7$~s end-to-end). Conversely, when fewer than $K^* \approx 500$ templates are already known in advance, overlap-save FFT matched filtering is faster per template, and on hyper-dense continuous choruses ($\rho > 0.84\%$ output pair density) lossless 512-bit XOR-fold NEON avoids seed-table duplication.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.86\textwidth]{figures/fig2_waveforms_and_null.pdf}
+  \caption{\textbf{Multi-wavelet superlet daytime wind cancellation and joint 2-D $(C_{3\mathrm{C}} \times \kappa)$ null and step-artifact kernel density.} \textbf{(a)} Showcase Multiplet~\#21 ($2.42$~Hz, $N=8$, anchored on MQS \texttt{S1003d}): equal-height-per-octave log-frequency ($0.45$--$8.4$~Hz) 6-wavelet Gaussian Morlet superlet spectrograms ($2.5$--$80$ cycles with local energy-concentration focus \cite{Moca2021Superlets}, dB above per-pitch quiet floor) contrasting a single daytime convective-wind arrival (Sol~$182$, $16.0$~h LMST, top) against the linear phase-aligned stack ($\mathrm{SNR}\ 13.1\times \to 28.9\times$, $2.20\times$ coherent gain, middle), which cancels incoherent daytime wind gusts into the dark noise floor and simultaneously resolves the sharp $t = 0$~s wavepacket onset and narrow $2.42$~Hz waveguide coda; aligned waveforms below compare the consensus stack, nocturnal catalog event \texttt{S1003d}, two uncataloged daytime wind arrivals (Sols~$182$ and $417$, $C_{3\mathrm{C}}$ up to $0.69$), and five uncataloged nocturnal repeats (Sols~$264$--$987$, $C_{3\mathrm{C}}$ up to $0.73$). \textbf{(b)} Joint 2-D Gaussian kernel density and top/right marginal 1-D KDE ridges in three-component vector phase cross-correlation ($C_{3\mathrm{C}}$) versus log-kurtosis ($\kappa$) decision space, separating the empirical time-reversed background null basin ($N = 7{,}840$ trials, $\mu_0 = 0.146 \pm 0.065$, $P_{99} = 0.325$), the rejected three-pendulum thermoelastic step-artifact plume ($937$ clusters, $\kappa > 14.5$), and the $2{,}672$ verified non-medoid dispersed multiplet arrivals across \texttt{D01}, \texttt{D02}, \texttt{D03a}, and \texttt{D03b}.}
+  \label{fig:waveforms}
+\end{figure*}
+
+\subsection{Three-Component Phase Verification, Kurtosis Screening, and Time-Reversed Null}
+
+Binary fingerprint similarity is a necessary but insufficient condition for physical waveform identity on Mars. Every candidate cluster medoid and member is extracted directly from raw $20$~sps $(Z,N,E)$ miniSEED data across a full arrival-centered buffer ($90$--$240$~s, reserving a disjoint pre-arrival baseline $[0, t_{\mathrm{arr}}-1.0~\mathrm{s}]$ for noise RMS estimation), zero-phase 4th-order Butterworth bandpassed with $1.0$--$7.0$~Hz integer tick notches, and aligned by maximizing the multi-component vector phase cross-correlation \cite{Gibbons2006Correlation} over $|\tau| \le 0.22\,T_{\mathrm{patch}}$:
+\begin{equation}
+  C_{3\mathrm{C}}(\tau) = \frac{\sum_{c \in \{Z,N,E\}} w_c \sum_{k=0}^{L-1} u_c[k]\,v_c[k+\tau]}{\sqrt{\Bigl(\sum_{c,k} w_c u_c[k]^2\Bigr)\Bigl(\sum_{c,k} w_c v_c[k+\tau]^2\Bigr)}},
+  \label{eq:c3c}
+\end{equation}
+with $(w_Z, w_N, w_E) = (1.0, 0.85, 0.85)$ (allowing $0.88\,C_Z(\tau)$ at identical lag $\tau$ for vertically dominated teleseismic/Rayleigh arrivals). Crucially, we enforce strictly phase-coherent correlation ($C_{3\mathrm{C}} \ge 0.28$ on every retained member; zero envelope-correlation fallback) and strictly linear phase-aligned waveform stacking gain ($\mathrm{SNR}_{\mathrm{stack}} / \mathrm{SNR}_{\mathrm{indiv,med}} \ge 1.18$, and $\ge 1.22$--$1.25$ for subsurface claims). In preliminary ablations, permitting RMS envelope correlation generated spurious $78$-event dusk clusters around $18{:}00$~LMST simply from the shared evening wind-decay envelope; enforcing Equation~(\ref{eq:c3c}) completely eliminated envelope-only coincidences.
+
+To screen out lander-wide thermoelastic pops that excite all three pendulums simultaneously ($f_{\max} < 0.57$), we compute the fourth standardized moment (kurtosis $\kappa$) and active duration of the linear phase stack, rejecting $937$ impulsive three-pendulum step-response clusters with $\kappa > 14.5$ ($\kappa > 16.0$ on the $64$~s short-transient buffer) or $<13$--$15$ active wavepacket samples (Figure~\ref{fig:waveforms}b), stationary continuous harmonic hums ($>172/220$ uniform pre/post buffer fill with $\kappa < 1.85$), monochromatic lander mechanical modes near $3.30$, $4.08$, and $6.80$~Hz \cite{Ceylan2021Companion,Hobiger2021Resonance}, and any candidate merging located MQS events separated by $>12^\circ$ in epicentral distance (local receiver-ringdown degeneracy). High-significance two-sol doublets ($N=2$) are admitted only under a stricter $>5.5\sigma$ gate ($\bar{C}_{3\mathrm{C}} \ge 0.55$ blind or $\ge 0.37$--$0.47$ MQS-anchored, $\bar{f}_{\max} \le 0.54$, $\kappa \le 13.2$).
+
+Finally, to establish an exact empirical False Discovery Rate (FDR) without assuming stationary Gaussian noise, we time-reverse bandpassed medoid templates across all five scales ($u_c^{\mathrm{rev}}[k] = u_c[L-1-k]$, preserving exact power spectrum, autocorrelation bandwidth, amplitude distribution, and kurtosis while destroying causal dispersive phase) and correlate them via Equation~(\ref{eq:c3c}) against clean $360$~s background Martian windows sampled uniformly across all $92$ mission epochs ($N = 7{,}840$ null trials; Figure~\ref{fig:waveforms}b). The empirical null yields $\mu_0 = 0.146$, $\sigma_0 = 0.065$, $P_{99} = 0.325$, $P_{99.9} = 0.455$, and single-pair exceedance $P(C_{3\mathrm{C}} \ge 0.30 \mid H_0) = 1.70 \times 10^{-2}$. Across a multiplet of $M$ non-medoid members with mean correlation $\bar{C}_{3\mathrm{C}}$, the composite null $z$-score $z = \sqrt{M}(\bar{C}_{3\mathrm{C}} - \mu_0)/\sigma_0$ spans $+5.5\sigma$ to $+115.7\sigma$ across our verified catalog.
+
+\section{Results}
+\label{sec:results}
+
+Across $119{,}354{,}039$ fingerprints ($1.97 \times 10^{15}$ pairs), $104$ dispersed multi-sol repeating families ($2{,}776$ phase-verified arrivals across distinct sols, $2{,}585$ previously uncataloged, $2{,}199$ occurring between $07{:}30$ and $17{:}30$~LMST) survive all native-pendulum, kurtosis, co-location, linear phase-stacking, and null-FDR gates (Figures~\ref{fig:matrix}a,c and \ref{fig:regimes}). Using circular Rayleigh solar-locking statistics $(R, p_{\mathrm{unif}})$ on Martian LMST alongside aerocentric solar longitude $L_s$ \cite{Allison2000MarsClock}, these $104$ families separate into subsurface and waveguide-coupled marsquake multiplets (\texttt{D01}, $23$ families, $191$ arrivals; $38.7\%$ sunlit vs.\ $8.8\%$ in MQS V14, a $4.4\times$ daytime recovery), solar-locked non-SHF MQS catalog entries (\texttt{D02}, $3$ families, $209$ arrivals), dusk regolith thermal fracture clocks (\texttt{D03a}, $36$ families, $374$ arrivals), and midday convective vortex ground-tilt corridors (\texttt{D03b}, $42$ families, $2{,}002$ arrivals).
+
+\begin{table*}[!tb]
+  \centering
+  \caption{Representative subsurface/waveguide multiplets (\texttt{D01}), solar-locked \texttt{S}-prefixed MQS forensic clusters (\texttt{D02}), and expanded multi-Martian-year dusk regolith fracture clocks (\texttt{D03a}) across Sols~$76$--$1440$ from the five-scale $1.97\times 10^{15}$-pair census.}
+  \label{tab:multiplets}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}llrrrrrrrl@{}}
+    \toprule
+    ID & Regime / Discovery Mode & $N$ (New / Day) & Sol Span & $f_{\mathrm{dom}}$ (Hz) & $\bar{C}_{3\mathrm{C}}$ ($z_{\mathrm{null}}$) & SNR Indiv $\to$ Stack & Rayleigh $R$ ($p$) & $\bar{t}_{\mathrm{LMST}} \pm \sigma$ & MQS V14 Anchors (Type, Qual., $\Delta$) \\
+    \midrule
+    \#37 & \texttt{D01} Short $9.4$~s (CF) & $23$ ($20 / 3$) & $315$--$1134$ & $2.22$ & $0.410$ ($+19.1\sigma$) & $2.6\times \to 8.2\times$ ($3.11\times$) & $0.703$ ($1.2\mathrm{e}{-5}$) & $20.5\mathrm{h} \pm 192\mathrm{m}$ & \texttt{S0314b}, \texttt{S0439a}, \texttt{S1133c} (BB, A, $30.0^\circ$) \\
+    \#41 & \texttt{D01} $1$-Frame MQS (CF) & $4$ ($2 / 0$) & $325$--$1015$ & $2.42$ & $0.437$ ($+7.8\sigma$) & $3.5\times \to 16.0\times$ ($4.52\times$) & $0.734$ ($0.116$) & $0.5\mathrm{h} \pm 180\mathrm{m}$ & \texttt{S0325b} (HF, B), \texttt{S1015f} (BB, A, $27.5^\circ$) \\
+    \#3 & \texttt{D01} HF Crust Blind & $18$ ($17 / 15$) & $183$--$1157$ & $4.78$ & $0.405$ ($+16.5\sigma$) & $30.9\times \to 64.3\times$ ($2.08\times$) & $0.559$ ($3.6\mathrm{e}{-3}$) & $12.3\mathrm{h} \pm 247\mathrm{m}$ & \texttt{S0303a} (HF, C, $25.5^\circ$) \\
+    \#27 & \texttt{D01} Short $9.4$~s (VF) & $7$ ($6 / 6$) & $382$--$1218$ & $5.52$ & $0.325$ ($+6.8\sigma$) & $6.5\times \to 21.1\times$ ($3.23\times$) & $0.420$ ($0.291$) & $10.8\mathrm{h} \pm 302\mathrm{m}$ & \texttt{S1047a} (VF, B, $13.5^\circ$) \\
+    \#21 & \texttt{D01} Short $9.4$~s ($2.4$~Hz) & $8$ ($7 / 2$) & $183$--$1004$ & $2.42$ & $0.458$ ($+12.8\sigma$) & $13.1\times \to 28.9\times$ ($2.20\times$) & $0.542$ ($0.095$) & $20.3\mathrm{h} \pm 254\mathrm{m}$ & \texttt{S1003d} ($2.4$~Hz, D) \\
+    \#8 & \texttt{D01} $1$-Frame MQS & $6$ ($5 / 1$) & $185$--$1136$ & $2.36$ & $0.466$ ($+11.1\sigma$) & $26.7\times \to 56.7\times$ ($2.12\times$) & $0.881$ ($9.5\mathrm{e}{-3}$) & $19.9\mathrm{h} \pm 115\mathrm{m}$ & \texttt{S0934b} ($2.4$~Hz, C, $24.7^\circ$) \\
+    \#50 & \texttt{D01} Short $9.4$~s (VF/HF) & $12$ ($10 / 1$) & $129$--$1074$ & $2.53$ & $0.377$ ($+11.8\sigma$) & $2.5\times \to 5.9\times$ ($2.35\times$) & $0.750$ ($1.3\mathrm{e}{-3}$) & $21.7\mathrm{h} \pm 176\mathrm{m}$ & \texttt{S0424c} (VF, D), \texttt{S0920d} (HF, D) \\
+    \#52 & \texttt{D01} Waveguide Green's & $8$ ($6 / 1$) & $422$--$1222$ & $2.53$ & $0.382$ ($+9.7\sigma$) & $3.1\times \to 6.1\times$ ($1.95\times$) & $0.559$ ($0.082$) & $22.1\mathrm{h} \pm 247\mathrm{m}$ & \texttt{S0421a} (VF, B), \texttt{S1034a} (impact, B) \\
+    \#22 & \texttt{D01} Low-Freq.\ Mantle & $6$ ($6 / 2$) & $423$--$1182$ & $0.36$ & $0.469$ ($+11.2\sigma$) & $10.2\times \to 27.7\times$ ($2.71\times$) & $0.335$ ($0.509$) & $22.6\mathrm{h} \pm 339\mathrm{m}$ & Uncataloged ($6/6$ new) \\
+    \#18 & \texttt{D01} HF Crust Blind & $8$ ($8 / 4$) & $129$--$767$ & $5.72$ & $0.581$ ($+17.8\sigma$) & $16.4\times \to 32.3\times$ ($1.97\times$) & $0.181$ ($0.774$) & $5.4\mathrm{h} \pm 423\mathrm{m}$ & Uncataloged ($8/8$ new) \\
+    \midrule
+    \#12 & \texttt{D02} Solar-Locked \texttt{S}-MQS & $96$ ($94 / 23$) & $187$--$1224$ & $4.35$ & $0.543$ ($+59.8\sigma$) & $6.8\times \to 21.9\times$ ($3.20\times$) & $0.821$ ($6.0\mathrm{e}{-29}$) & $19.7\mathrm{h} \pm 143\mathrm{m}$ & \texttt{S0436a} ($2.4$~Hz) + \texttt{T0449b} (SHF) \\
+    \#25 & \texttt{D02} Solar-Locked \texttt{S}-MQS & $100$ ($99 / 88$) & $98$--$1247$ & $3.87$ & $0.419$ ($+42.0\sigma$) & $3.0\times \to 15.1\times$ ($5.02\times$) & $0.911$ ($8.7\mathrm{e}{-37}$) & $15.4\mathrm{h} \pm 99\mathrm{m}$ & \texttt{S1193a} ($2.4$~Hz, afternoon vortex) \\
+    \#72 & \texttt{D02} Solar-Locked \texttt{S}-MQS & $13$ ($12 / 0$) & $947$--$1157$ & $7.07$ & $0.495$ ($+18.7\sigma$) & $2.6\times \to 6.8\times$ ($2.61\times$) & $0.934$ ($1.3\mathrm{e}{-5}$) & $3.7\mathrm{h} \pm 87\mathrm{m}$ & \texttt{S1157b} (unlocatable $03\mathrm{h}$ entry \cite{Dahmen2024Denoising}) \\
+    \midrule
+    \#4 & \texttt{D03a} MY35$\to$36 ($1\times$ Step) & $53$ ($0 / 14$) & $197$--$1043$ & $5.28$ & $0.694$ ($+61.0\sigma$) & $10.2\times \to 55.2\times$ ($5.41\times$) & $0.994$ ($1.9\mathrm{e}{-23}$) & $17.7\mathrm{h} \pm 26\mathrm{m}$ & $53$ \texttt{T}-events (\texttt{T0197b}--\texttt{T1043a}) \\
+    \#7 & \texttt{D03a} MY35$\to$36 ($9.4$~s) & $43$ ($0 / 15$) & $192$--$1042$ & $4.59$ & $0.597$ ($+45.2\sigma$) & $9.2\times \to 49.6\times$ ($5.39\times$) & $0.992$ ($4.1\mathrm{e}{-19}$) & $17.6\mathrm{h} \pm 29\mathrm{m}$ & $43$ \texttt{T}-events (\texttt{T0192a}--\texttt{T1042b}) \\
+    \#14 & \texttt{D03a} MY35$\to$36 ($9.4$~s) & $30$ ($0 / 12$) & $198$--$1035$ & $4.59$ & $0.697$ ($+45.8\sigma$) & $8.7\times \to 35.7\times$ ($4.10\times$) & $0.994$ ($1.3\mathrm{e}{-13}$) & $17.7\mathrm{h} \pm 25\mathrm{m}$ & $30$ \texttt{T}-events (\texttt{T0198b}--\texttt{T1035a}) \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table*}
+
+\subsection{Subsurface Multiplets, Multi-Year Cerberus Fossae Links, and Solar-Locked \texttt{S}-MQS Audit}
+
+Table~\ref{tab:multiplets} (top and middle) highlights representative discoveries among the $23$ \texttt{D01} subsurface/waveguide families ($191$ arrivals, $172$ uncataloged, $74$ inside $07{:}30$--$17{:}30$~LMST daytime wind, balanced $\bar{f}_{\max} \in [0.47, 0.54]$) and the three \texttt{D02} solar-locked \texttt{S}-MQS clusters:
+\begin{itemize}
+  \item \textbf{Multi-Martian-Year Cerberus Fossae Multiplets (\texttt{Families \#37, \#41, \#8, \#55}).} Short-window ($9.40$~s) indexing isolates \texttt{Family~\#37} ($2.22$~Hz, $N=23$ across $21$ sols, $\bar{C}_{3\mathrm{C}} = 0.410$, $z = +19.1\sigma$, stack gain $3.11\times$), linking three cataloged marsquakes across $819$~sols ($1.22$~Martian years)---\texttt{S0314b} (HF), \texttt{S0439a} ($2.4$~Hz), and Grade-A Cerberus Fossae broadband marsquake \texttt{S1133c} ($\Delta = 30.0^\circ, \mathrm{Az} = 90^\circ$, independently noted for anomalous $\ge 2.4$~Hz enrichment \cite{Zenhausern2024Impacts,Dahmen2024Denoising})---together with $20$ uncataloged repeats including three daytime arrivals. Independently, $1$-frame shift-invariant multi-phase indexing uncovers \texttt{Family~\#41} ($2.42$~Hz, $N=4$, $\bar{C}_{3\mathrm{C}} = 0.437$, $z = +7.8\sigma$, stack gain $4.52\times$ from $3.5\times \to 16.0\times$, $p = 0.116$), linking Grade-B \texttt{HIGH\_FREQUENCY} event \texttt{S0325b} ($\Delta = 25.8^\circ$) to Grade-A Cerberus Fossae \texttt{BROADBAND} event \texttt{S1015f} ($M_W = 2.8$, $\Delta = 27.5^\circ, \mathrm{Az} = 89^\circ$ \cite{Dahmen2024Denoising}) $690$~sols ($1.03$~Martian years) later, plus two uncataloged repeats on Sols~$405$ and $506$. Additional multi-year repeats emerge around \texttt{S0934b} (\texttt{Family~\#8}, $N=6$, $\Delta = 24.7^\circ$), early-mission benchmark HF event \texttt{S0260a} \cite{Ceylan2022Catalog} (\texttt{Family~\#55}, $N=6$, $\Delta = 25.2^\circ$), \texttt{S1011d} (\texttt{Family~\#58}, $N=4$, $\Delta = 25.4^\circ$), and \texttt{S0424c}/\texttt{S0920d} (\texttt{Family~\#50}, $N=12$).
+  \item \textbf{Daytime-Piercing Crustal and Mantle Repeaters (\texttt{Families \#3, \#27, \#21, \#18, \#22}).} Eliminating $25$~s wind bit-dilution reveals abundant daytime twins of high-frequency marsquakes: \texttt{Family~\#3} ($4.78$~Hz, $z = +16.5\sigma$) links Grade-C \texttt{HIGH\_FREQUENCY} marsquake \texttt{S0303a} ($\Delta = 25.5^\circ$, $04{:}04$~LMST) to $17$ uncataloged repeats ($15$ in sunlit convective wind), while \texttt{Family~\#27} ($5.52$~Hz, $z = +6.8\sigma$, stack gain $3.23\times$, Rayleigh $R = 0.420$, $p = 0.291$) links Grade-B \texttt{VERY\_HIGH\_FREQUENCY} event \texttt{S1047a} ($\Delta = 13.5^\circ$) to six uncataloged repeats ($07{:}55$--$23{:}43$~LMST, six sunlit). In Figure~\ref{fig:waveforms}a, \texttt{Family~\#21} ($2.42$~Hz, $N=8$, $z = +12.8\sigma$, $p = 0.095$) bridges nocturnal catalog event \texttt{S1003d} with two daytime wind arrivals ($C_{3\mathrm{C}}$ up to $0.69$) and five nocturnal repeats ($C_{3\mathrm{C}}$ up to $0.73$). Purely uncataloged round-the-clock repeaters span both the $3.2$--$7.8$~Hz crustal band (\texttt{Family~\#18}, $N=8$, $\bar{C}_{3\mathrm{C}} = 0.581$, $z = +17.8\sigma$, $R = 0.181$, $p = 0.774$) and the $0.25$--$1.45$~Hz mantle band (\texttt{Family~\#22}, $N=6$, $0.36$~Hz, $z = +11.2\sigma$, $R = 0.335$, $p = 0.509$), plus an $N=2$ crustal doublet (\texttt{Family~\#66}, $C_{3\mathrm{C}} = 0.624$, $z = +7.4\sigma$).
+  \item \textbf{Shared $2.4$--$2.7$~Hz Waveguide Green's-Function Excitation (\texttt{Families \#1, \#52, \#60}).} Confirming that local Elysium Planitia sedimentary layering ($30$--$75$~m depth \cite{Hobiger2021Resonance}) imprints a common transfer function across nearby impulses, HiRISE-confirmed $9.2$~m meteoroid impact \texttt{S1034a} ($\Delta = 48.2$~km at $02{:}58$~LMST \cite{Garcia2022Craters,Daubar2024Impacts,Zenhausern2024Impacts}) matches both Grade-B VF marsquake \texttt{S0421a} and the late scattered coda of giant impact \texttt{S1094b} and $M_W = 4.7$ marsquake \texttt{S1222a} in \texttt{Family~\#52} ($2.53$~Hz, $N=8$, $p = 0.082$), as well as $28$ daytime regolith waveguide excitations in \texttt{Family~\#1} ($2.73$~Hz, $3.23\times$ stack gain).
+  \item \textbf{Forensic Audit of Solar-Locked \texttt{S}-Prefixed MQS Entries (\texttt{D02 Families \#12, \#25, \#72}).} Three non-SHF MQS V14 events fall inside tightly solar-locked multi-year surface/lander clocks: \texttt{S0436a} (\texttt{2.4\_HZ}) embeds inside a $96$-event evening cooling clock ($19.7\mathrm{h} \pm 143\mathrm{m}$~LMST, $p = 6.0 \times 10^{-29}$) alongside thermal event \texttt{T0449b}; \texttt{S1193a} (\texttt{2.4\_HZ}) embeds inside a $100$-event afternoon convective vortex track ($15.4\mathrm{h} \pm 99\mathrm{m}$~LMST, $p = 8.7 \times 10^{-37}$); and \texttt{S1157b}---explicitly noted by Dahmen et al.\ \cite{Dahmen2024Denoising} as an anomalous unlocatable $\sim 03{:}00$~LMST energy packet---matches a $13$-sol pre-dawn $7.07$~Hz mechanical/thermal repeater locked to $03.7\mathrm{h} \pm 87\mathrm{m}$~LMST ($R = 0.934$, $p = 1.3 \times 10^{-5}$).
+\end{itemize}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig3_diurnal_regimes.pdf}
+  \caption{\textbf{Spectral--diurnal 2-D kernel density, circular Martian clock von Mises density, and solar-locking separation.} \textbf{(a)} Periodic 2-D $(\text{LMST} \times \log_{10} f_{\mathrm{dom}})$ Gaussian kernel density and top/right marginal profiles across all $2{,}776$ verified multiplet arrivals (warm filled contours and class markers) overlaid with nocturnal MQS V14 non-SHF catalog contours (blue), resolving the midday convective vortex tilt cloud, dusk SHF thermal fracture ridge, nocturnal $2.4$~Hz sensitivity basin, solar-locked \texttt{D02} \texttt{S}-MQS tracks (violet squares), and diurnal-bridging \texttt{D01} subsurface/waveguide arrivals. \textbf{(b)} Circular 24-hour Martian clock von Mises probability density ribbons for MQS non-SHF detections (navy), \texttt{D03b} midday vortices (sienna), and \texttt{D03a} dusk fractures (teal), with gold radial pins marking individual \texttt{D01} arrivals across night and daytime wind. \textbf{(c)} Weighted 2-D kernel density of Rayleigh vector length $R$ versus mean solar hour $\bar{t}_{\mathrm{LMST}}$ across all $104$ verified families.}
+  \label{fig:regimes}
+\end{figure*}
+
+\subsection{Orbital-Year Regolith Fracture Clocks and $99.3\%$ Dust-Season Suppression}
+
+While Dahmen et al.\ \cite{Dahmen2021SHF} grouped first-year (Sols~$190$--$522$, MY~35) Super High Frequency (SHF, $>4$~Hz) thermal events into $16$ seasonal sunset-clustered template families---concluding from single-year timelines that once individual SHF families stop firing, they do not recur later---and Compaire et al.\ \cite{Compaire2021CWI} tracked one-Martian-year regolith velocity variations across high-frequency multiplets via coda wave interferometry, blind waveform cross-correlation across the complete two-Martian-year archive (MY~35 and MY~36, Sols~$76$--$1440$) reveals multi-year orbital phase persistence across the intervening winter silence (Figure~\ref{fig:matrix}c and Table~\ref{tab:multiplets}, bottom). Across all $1{,}225$ dusk ($16{:}00$--$21{:}00$~LMST) SHF catalog events, $1{,}218$ ($99.4\%$) occur during clear northern spring/summer ($L_s \in [0^\circ, 225^\circ]$) whereas only $7$ occur across both perihelion dust-storm winters ($L_s \in [225^\circ, 360^\circ]$; a $99.3\%$ suppression, Figure~\ref{fig:matrix}d), as elevated atmospheric dust optical depth reduces evening radiative heat loss ($\mathrm{d}T/\mathrm{d}t$) at the regolith surface.
+
+More importantly, removing $2\times$ temporal striding and adding $9.40$~s short-window indexing doubles the recovered membership of individual multi-year fracture clocks ($36$ verified \texttt{D03a} families, $374$ arrivals):
+\begin{itemize}
+  \item \textbf{\texttt{Family \#4} ($N=53$, $5.28$~Hz, $\bar{C}_{3\mathrm{C}} = 0.694$, $z = +61.0\sigma$, $17.7\mathrm{h} \pm 26\mathrm{m}$, $R = 0.994$)}---expanded from $24$ to $53$ cataloged \texttt{T}-events once $2\times$ row striding is removed---fires $29$ times during MY~35 clear spring/summer (Sols~$197.7$--$353.7$, $L_s = 40.5^\circ$--$111.5^\circ$), falls $100\%$ silent for $512$~consecutive sols across the entire perihelion dust-storm winter, and reactivates in MY~36 across $24$ additional repeats (Sols~$865.7$--$1043.7$, $L_s = 40.1^\circ$--$121.5^\circ$; $|\Delta L_s| = 0.4^\circ$ onset match) with inter-year pairwise correlation reaching $C_{3\mathrm{C}} = 0.91$.
+  \item \textbf{\texttt{Family \#7} ($N=43$, $4.59$~Hz, $\bar{C}_{3\mathrm{C}} = 0.597$, $z = +45.2\sigma$, $17.6\mathrm{h} \pm 29\mathrm{m}$, $R = 0.992$)} fires $21$ times in MY~35 (Sols~$192.7$--$359.7$), sleeps for $501$~sols, and reawakens across $22$ MY~36 repeats (Sols~$860.7$--$1042.7$) with inter-year three-component phase correlation reaching $C_{3\mathrm{C}} = 0.93$ (Figure~\ref{fig:rasters}b,c).
+\end{itemize}
+Identical MY~35 $\to$ MY~36 orbital reactivation occurs across $17$ distinct fracture families spanning $>350$-sol winter gaps (including \texttt{Families \#14 and \#16} at $N=30$ each; Table~\ref{tab:multiplets} and Figure~\ref{fig:rasters}). Sub-wavelength waveform repeatability ($C_{3\mathrm{C}} = 0.91$--$0.93$ at $4.6$--$5.3$~Hz, $\lambda \sim 30$--$60$~m in shallow regolith \cite{Hobiger2021Resonance}) after $>500$ sols---visible as continuous vertical wave crests running straight across the $512$-sol and $501$-sol winter gaps in Figure~\ref{fig:rasters}a,b---proves that these signals cannot represent destructive fresh rock fracturing distributed across the plains; rather, they reflect repeatable, non-destructive thermoelastic stick-slip micro-displacements along persistent discrete boulder joints or indurated regolith/lander-adjacent mechanical interfaces triggered whenever clear-sky dusk cooling rates exceed a critical thermal stress threshold.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig4_orbital_fracture_rasters.pdf}
+  \caption{\textbf{Multi-Martian-year phase-coherent waveform rasters, inter-year cross-correlation matrix, and orbital dusk reactivation density of discrete regolith fracture clocks.} \textbf{(a, b)} Chronological $20$~Hz phase-aligned velocity waveform rasters ($\pm 1$ normalized amplitude, red--blue wavefield) and top linear consensus stacks for \texttt{Family~\#4} ($N=53$, $5.28$~Hz, Sols~$197$--$1043$) and \texttt{Family~\#7} ($N=43$, $4.59$~Hz, Sols~$192$--$1042$). Bold orange horizontal dividers mark the $512$-sol and $501$-sol perihelion dust-storm winter silences separating Martian Year~35 ($29$ and $21$ top rows) from Martian Year~36 ($24$ and $22$ bottom rows); vertical wave crests align cycle-for-cycle across $1.00$~Martian year ($\sim 668$~sols). \textbf{(c)} All-pairs $43 \times 43$ three-component vector cross-correlation matrix $C_{3\mathrm{C}}(i,j)$ for \texttt{Family~\#7}, highlighting off-diagonal MY~35 $\times$ MY~36 inter-year coherence blocks reaching $0.93$ ($0.91$ pairwise peak in \texttt{Family~\#4}). \textbf{(d)} Periodic 2-D $(L_s \times \text{dusk LMST})$ Gaussian kernel density of MQS dusk SHF events overlaid with MY~35 (circles) and MY~36 (stars) reactivations relative to local astronomical sunset (dashed blue).}
+  \label{fig:rasters}
+\end{figure*}
+
+\subsection{Midday Convective Vortex Ground-Tilt Corridors}
+
+During peak daytime heating ($10{:}30$--$15{:}30$~LMST), \texttt{fastscan} isolates $42$ three-pendulum-balanced ($\bar{f}_{\max} = 0.47$--$0.51$) repeating waveform families comprising $2{,}002$ uncataloged events ($93.1\%$ sunlit, $R \in [0.69, 0.99]$; Figures~\ref{fig:matrix}a and \ref{fig:regimes}a--c). Led by \texttt{Family~\#17} ($N = 206$ occurrences, $\bar{C}_{3\mathrm{C}} = 0.67$, $z = +115.7\sigma$, $p = 4.5 \times 10^{-79}$, linear stack gain $10.5\times$ from $2.6\times \to 27.2\times$, azimuth $247^\circ$) and \texttt{Family~\#15} ($N = 185$, $z = +108.1\sigma$, azimuth $231^\circ$) along ENE--WSW ($55^\circ$--$88^\circ$ / $227^\circ$--$247^\circ$) prevailing wind trajectories, these phase-coherent signals capture elastic regolith compliance tilt induced by passing low-pressure convective dust-devil vortices \cite{Lognonne2020Crust,Murdoch2021Regolith,Charalambous2021Vortex}.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig5_pendulum_glitch_audit.pdf}
+  \caption{\textbf{Barycentric three-pendulum simplex density, Cerberus Fossae polarization degeneracy, and native oblique-axis multi-wavelet superlet spectrograms across MQS V14.} \textbf{(a)} Log-scaled 2-D Gaussian kernel density on the equilateral barycentric simplex $(f_U, f_V, f_W)$ ($f_U + f_V + f_W = 1$) across all $2{,}705$ valid-telemetry MQS V14 events, contrasting the central balanced 3-D elastic-wave core around $(1/3,1/3,1/3)$ against single-pendulum step excursions ($f_{\max} \ge 0.82$, dashed red vertex boundaries; black-rimmed circles mark all $66$ affected \texttt{S}-prefixed marsquakes, $59/66 = 89.4\%$ concentrated at the \texttt{02.BHW} $255.0^\circ$ vertex). \textbf{(b)} Left: polar azimuthal von Mises density of naive P-window polarizations across the $66$ glitched \texttt{S}-events peaking along $-\texttt{02.BHW} = 75.0^\circ$ inside the shaded Cerberus Fossae sector ($65^\circ$--$88^\circ$), with naive (red) to glitch-excised (teal) back-azimuth vectors for \texttt{S1084b} ($91.7^\circ$) and \texttt{S1090e} ($52.1^\circ$). Right: back-azimuth shift $|\Delta\mathrm{BAz}|$ versus single-spring share $f_{\max}$ by sensor leg. \textbf{(c)} Synchronized equal-octave log-frequency ($0.24$--$8.4$~Hz) 6-wavelet Gaussian Morlet superlet spectrograms \cite{Moca2021Superlets} (dB above shared pre-event floor) and lower-lane $0.12$--$3.6$~Hz velocity traces on \texttt{02.BHU}, \texttt{02.BHV}, and \texttt{02.BHW} inside published MQS event \texttt{S1090e}, cleanly separating the $90.8\%$ single-spring broadband step needle at $t = 14.15$~s inside the shaded $3.5$~s window on \texttt{02.BHV} from the subsequent 3-D marsquake arrival at $t \ge 15.6$~s.}
+  \label{fig:glitches}
+\end{figure*}
+
+\subsection{Native-Pendulum Audit of MQS V14 and the $255^\circ / 75^\circ$ Cerberus Fossae Degeneracy}
+
+Applying Equation~(\ref{eq:fmax}) across the published \texttt{[start, min(end, start + 130~s)]} windows of all $2{,}705$ valid-telemetry MQS V14 events reveals a critical instrumental asymmetry (Table~\ref{tab:d04} and Figure~\ref{fig:glitches}). Whereas only $16$ of $1{,}389$ ($1.15\%$) short-duration \texttt{T}-prefixed SHF windows contain a single-pendulum glitch with $f_{\max} \ge 0.82$ ($>5.5\times$ pre-event baseline variance), $66$ of $1{,}316$ ($5.02\%$) published \texttt{S}-prefixed tectonic marsquake windows contain an unflagged single-pendulum step glitch ($50$ exceeding $f_{\max} \ge 0.90$, and $18$ striking inside the primary $35$~s arrival polarization window). Contamination spans $51$ \texttt{2.4\_HZ}, $9$ \texttt{HIGH\_FREQUENCY}, $5$ \texttt{VERY\_HIGH\_FREQUENCY}, and $1$ \texttt{BROADBAND} event across Location Qualities~A ($1$), B ($6$), C ($22$), and D ($37$).
+
+\begin{table}[!t]
+  \centering
+  \caption{Native oblique-pendulum ($f_{\max} \ge 0.82$) glitch audit of all $1{,}316$ non-SHF (\texttt{S}-prefixed) MQS V14 marsquakes by class, location quality, and representative back-azimuth shifts ($0.22$--$2.4$~Hz, $12$~s P-polarization window).}
+  \label{tab:d04}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    MQS V14 Subset / Event & Audited & $f_{\max} \ge 0.82$ & Dominant Leg & $|\Delta\mathrm{BAz}|$ (Naive $\to$ Rep.) \\
+    \midrule
+    \texttt{LOW\_FREQUENCY} / \texttt{BB} & $97$ & $1$ ($1.0\%$) & $1$~W & $1.4^\circ$ \\
+    \texttt{HIGH\_FREQUENCY} (HF) & $161$ & $9$ ($5.6\%$) & $1$~U, $8$~W & up to $6.9^\circ$ (\texttt{S0319a}, B) \\
+    \texttt{VERY\_HIGH\_FREQ.} (VF) & $72$ & $5$ ($6.9\%$) & $5$~W & up to $2.3^\circ$ (\texttt{S0864b}, C) \\
+    \texttt{2.4\_HZ} Resonance & $986$ & $51$ ($5.2\%$) & $5$~U, $1$~V, $45$~W & up to $91.7^\circ$ (\texttt{S1084b}, D) \\
+    \midrule
+    Grades A + B / C / D & $189 / 497 / 630$ & $7 / 22 / 37$ & $6$~U, $1$~V, $59$~W & Med.\ $1.6^\circ$, $P_{90}\ 6.2^\circ$ \\
+    \midrule
+    \textbf{\texttt{S1084b}} (\texttt{2.4\_HZ}, D) & Sol $1084.9$ & $f_{\max}{=}0.879$ & \texttt{02.BHU} ($135.1^\circ$) & $\mathbf{91.7^\circ}$ ($326.9^\circ \to 235.2^\circ$) \\
+    \textbf{\texttt{S1090e}} (\texttt{2.4\_HZ}, D) & Sol $1090.7$ & $f_{\max}{=}0.908$ & \texttt{02.BHV} ($15.0^\circ$) & $\mathbf{52.1^\circ}$ ($191.7^\circ \to 243.9^\circ$) \\
+    \textbf{\texttt{S0968d}} (\texttt{2.4\_HZ}, C) & Sol $968.8$ & $f_{\max}{=}0.868$ & \texttt{02.BHW} ($255.0^\circ$) & $\mathbf{9.0^\circ}$ ($82.7^\circ \to 73.7^\circ$) \\
+    \textbf{\texttt{S0319a}} (\texttt{HF}, B) & Sol $319.9$ & $f_{\max}{=}0.947$ & \texttt{02.BHW} ($255.0^\circ$) & $\mathbf{6.9^\circ}$ ($92.0^\circ \to 98.9^\circ$) \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+Two geometric consequences emerge when comparing $0.22$--$2.4$~Hz rectilinear P-wave polarization back-azimuths \cite{Zenhausern2022BAz} before and after excising the glitched samples (Figure~\ref{fig:glitches}b,c):
+\begin{enumerate}
+  \item \textbf{Severe Azimuthal Pull by Off-Axis Glitches.} When a single-spring glitch strikes \texttt{02.BHU} ($135.1^\circ / 315.1^\circ$) or \texttt{02.BHV} ($15.0^\circ / 195.0^\circ$) during a weak arrival, the step dominates the horizontal covariance tensor $\mathbf{C}_{NE}$ and yanks the apparent back-azimuth onto the offending pendulum's axis: in \texttt{S1084b} ($87.9\%$ energy on \texttt{02.BHU}), naive polarization points to $326.9^\circ$ (near $-\alpha_U = 315.1^\circ$) versus $235.2^\circ$ after repair ($|\Delta\mathrm{BAz}| = 91.7^\circ$); in \texttt{S1090e} ($90.8\%$ energy on \texttt{02.BHV}; Figure~\ref{fig:glitches}c), naive polarization points to $191.7^\circ$ (within $3.3^\circ$ of $-\alpha_V = 195.0^\circ$) versus $243.9^\circ$ after repair ($|\Delta\mathrm{BAz}| = 52.1^\circ$).
+  \item \textbf{The \texttt{02.BHW}--Cerberus Fossae Geometric Degeneracy.} Strikingly, $59$ of the $66$ ($89.4\%$) unflagged \texttt{S}-event glitches occur on \texttt{02.BHW} ($\alpha_W = 255.0^\circ$; Figure~\ref{fig:glitches}a). This strong leg asymmetry directly reflects two VBB hardware behaviors independently observed in background telemetry by Scholz et al.\ \cite{Scholz2020Glitches}: \texttt{02.BHW} suffers disproportionately higher one-component thermal glitch rates than \texttt{02.BHU} or \texttt{02.BHV} (particularly following heater state transitions and solar conjunction), and one-component glitches systematically point \emph{downward} during evening and nocturnal cooling hours (when $91.2\%$ of cataloged non-SHF marsquakes are detected). Because a downward-polarity step on \texttt{02.BHW} produces apparent downward-$Z$ and horizontal motion along $-\alpha_W = 75.0^\circ$, \texttt{02.BHW}'s nocturnal glitch polarization axis is \emph{collinear} with the $68^\circ$--$85^\circ$ great-circle azimuth from InSight to Cerberus Fossae---the dominant seismogenic rift system on Mars \cite{Giardini2020Seismicity,Zenhausern2022BAz,Dahmen2024Denoising} (Figure~\ref{fig:glitches}b). This explains why the median $|\Delta\mathrm{BAz}|$ across all $66$ events is modest ($1.6^\circ$, $P_{90} = 6.2^\circ$): for Cerberus Fossae arrivals (\texttt{S0968d}, \texttt{S0319a}), \texttt{02.BHW} glitches project nearly parallel to the true wave arrival, artificially inflating apparent horizontal rectilinearity toward $75^\circ$ rather than rotating it away, and creating a subtle false-confirmation trap unless native $(U,V,W)$ energy balance (Equation~\ref{eq:fmax}) is verified prior to coordinate rotation.
+\end{enumerate}
+
+\subsection{Five-Scale Step and Window-Length Sensitivity Law}
+\label{sec:sensitivity}
+
+Comparing discovery yield across all five temporal/spectral scales and indexing modes (Table~\ref{tab:sensitivity}) establishes three empirical scaling rules for binary wavelet similarity search on single-station planetary archives:
+\begin{enumerate}
+  \item \textbf{Shift-Invariant $1$-Frame Multi-Phase Indexing vs.\ Naive Step Halving.} Empirically shifting verified multiplet members by $5$ STFT frames ($2.5$--$3.0$~s) on cached dyadic 2-D Haar patches drops shared top-$200$ bits by $56\%$--$72\%$ ($133 \to 59$ bits on $2.36$~Hz waveguide packets; $129 \to 36$ bits on \texttt{S1016b}; $142 \to 101$ bits on $87.6$~s mantle packets). Removing $2\times$ striding in the blind self-join ($6.0 \to 3.0$~s and $5.0 \to 2.5$~s) expands high-rate surface fracture clocks (e.g.\ \texttt{Family~\#4} from $N{=}24 \to 53$) and adds $13$ \texttt{D03} families, but still suffers an $(s-1)/s = 80\%$ dyadic phase-mismatch rate for $5$-frame steps, adding zero new \texttt{D01} multiplets on its own. By contrast, evaluating all $s$ $1$-frame Haar phase shifts around MQS \texttt{S}-anchors ($40{,}125$ anchors, $<2$~s cross-join overhead) eliminates dyadic phase loss completely and unlocks five new \texttt{D01} subsurface multiplets (including \texttt{S0325b}/\texttt{S1015f}) plus \texttt{D02} cluster \texttt{S0436a}.
+  \item \textbf{Short Windows ($9.40$~s) Eliminate Wind Bit-Dilution up to a Receiver-Resonance Boundary.} Shrinking $T_{\mathrm{patch}}$ to $9.40$~s ($\Delta t = 2.0$~s, $4.33 \times 10^7$ rows) yields $44$ verified families ($1{,}680$ pulses) and $13$ of the $23$ \texttt{D01} subsurface/waveguide multiplets---preventing $20$--$25$~s of daytime convective turbulence from diluting the top-$200$ wavelet bits of $4$--$9$~s packets (\texttt{S1047a}, \texttt{S1133c}). However, in preliminary unscreened $9.40$~s runs below $2.72$~Hz, windows shorter than regional $Pg$--$Sg$ separation ($<12$~s, $2\Delta f T \approx 6$ degrees of freedom) collapsed unrelated marsquakes spanning $\Delta = 0.8^\circ$--$59.7^\circ$ into $50$--$84$-event nocturnal super-clusters ringing solely at Elysium Planitia's local $2.4$~Hz receiver resonance \cite{Hobiger2021Resonance}, proving that epicentral co-location screening ($|\Delta_{\max}-\Delta_{\min}| \le 12^\circ$) is mandatory for sub-$12$~s windows.
+  \item \textbf{Ultra-Long Windows ($230.4$~s) Hit Glitch-Attrition and 3-D Coda-Scattering Ceilings.} Extending $T_{\mathrm{patch}}$ to $230.4$~s ($0.18$--$1.05$~Hz, $5.27 \times 10^6$ rows) to span both $P$ and $S$ phases of Cerberus Fossae low-frequency marsquakes yields zero phase-coherent multiplets ($C_{3\mathrm{C}} \ge 0.26$), versus six verified families on the $87.6$~s mantle window. Direct inspection of all $96$ clean MQS \texttt{LF}/\texttt{BB} events reveals two compounding physical limits: (i) at nocturnal thermal glitch rates of $10$--$18~\mathrm{hr}^{-1}$, exactly $50.0\%$ ($48/96$) of \texttt{LF}/\texttt{BB} events intersect at least one quarantined single-pendulum pop across a $258$~s footprint; and (ii) although surviving Cerberus Fossae pairs share highly significant spectral-envelope Haar structure (up to $91/200$ bits, $>16\sigma$ above random $19.5$ bits, between \texttt{S0152a} and Grade-A \texttt{S0235b} at $\Delta = 28.8^\circ, \mathrm{Az} = 77^\circ$), $150+$~s of 3-D scattered inter-arrival $P$-coda in Mars's fractured crust \cite{Lognonne2020Crust} decorrelates time-domain phase below $C_{3\mathrm{C}} = 0.26$.
+\end{enumerate}
+
+\begin{table}[!t]
+  \centering
+  \caption{Empirical discovery yield across the five temporal/spectral scales and sensitivity axes ($119.35\times 10^6$ windows, $1.97\times 10^{15}$ pairs).}
+  \label{tab:sensitivity}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Scale / Sensitivity Axis & Patch / Step & Rows & Join (s) & Total Fam. & \texttt{D01} (Pulses) \\
+    \midrule
+    Teleseismic $P{+}S$ ($0.18$--$1.05$~Hz) & $230.4 / 12.8$~s & $5.27\mathrm{M}$ & $1.6$ & $0$ & $0$ ($0$) \\
+    Low-Freq.\ Mantle ($0.25$--$1.45$~Hz) & $87.6 / 10.0$~s & $8.31\mathrm{M}$ & $2.8$ & $6$ & $1$ ($45$) \\
+    $2.4$~Hz Resonance ($1.45$--$3.45$~Hz) & $25.0 / 3.0$~s & $28.36\mathrm{M}$ & $26.7$ & $24$ & $5$ ($272$) \\
+    High-Freq.\ Crust ($3.20$--$7.80$~Hz) & $19.5 / 2.5$~s & $34.14\mathrm{M}$ & $47.7$ & $30$ & $4$ ($779$) \\
+    Impulsive Short ($1.60$--$8.20$~Hz) & $9.40 / 2.0$~s & $43.27\mathrm{M}$ & $118.3$ & $44$ & $13$ ($1{,}680$) \\
+    \midrule
+    \quad Mode: 3-Scale Strided Core & $19.5$--$87.6$~s & $40.56\mathrm{M}$ & $26.8$ & $40^\ast$ & $5$ \\
+    \quad Mode: $+1\times$ Unstrided Blind & $3.0 / 2.5$~s & $+30.25\mathrm{M}$ & $+50.4$ & $+13$ & $+0$ (\texttt{D03} $\times 2.2$) \\
+    \quad Mode: $+1$-Frame Multi-Phase MQS & $0.20$--$6.4$~s & $40.1\mathrm{K}$ anc. & $+1.5$ & $+7$ & $+5$ (+\texttt{D02} \#12) \\
+    \quad Mode: $+9.40$~s Impulsive Short & $9.40 / 2.0$~s & $+43.27\mathrm{M}$ & $+118.3$ & $+44$ & $+13$ (+\texttt{D02} \#25,\#72) \\
+    \midrule
+    \textbf{Unified 5-Scale Catalog} & $\mathbf{9.4}$--$\mathbf{230.4}$~\textbf{s} & $\mathbf{119.35\mathrm{M}}$ & $\mathbf{197.0}$ & $\mathbf{104}$ & $\mathbf{23}$ ($\mathbf{2{,}776}$ tot.) \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{2pt}
+  {\raggedright \scriptsize $^\ast$Standalone 3-scale $2\times$-strided baseline yields $65$ families ($5$ \texttt{D01}); $25$ surface families merge into higher-multiplicity $1\times$ or $9.4$~s clusters upon cross-scale deduplication.\par}
+\end{table}
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+Our five-scale complete-mission census demonstrates that full-archive binary similarity search transforms atmospheric and thermal noise from an opaque detection floor into a testable set of physical regimes. At the same time, single-station planetary seismology imposes strict interpretive boundaries that must be stated explicitly:
+\begin{enumerate}
+  \item \textbf{Scattering Attenuation vs.\ Focal Depth.} Unlike terrestrial networks, a single three-component station cannot invert independently for hypocentral depth without unambiguous depth phases ($pP$, $sP$) \cite{Dahmen2024Denoising}. Spectral separation across our $0.18$--$8.20$~Hz passbands primarily reflects path scattering attenuation in Mars's fractured upper $8$--$11$~km crust and shallow waveguide trapping \cite{Giardini2020Seismicity,Lognonne2020Crust,Hobiger2021Resonance} rather than direct focal depth.
+  \item \textbf{Source Repeatability vs.\ Shared Waveguide Green's Function.} In the narrow $2.4$~Hz band, Elysium Planitia's shallow low-velocity sedimentary layer ($30$--$75$~m depth) acts as a high-$Q$ resonant filter \cite{Hobiger2021Resonance}. As demonstrated by \texttt{Families~\#1 and \#52} (coupling HiRISE-confirmed $9.2$~m meteoroid impact crater \texttt{S1034a} \cite{Daubar2024Impacts,Zenhausern2024Impacts} to local daytime excitations and distant impact coda) and our $<12$~s receiver-ringdown ablation, moderate correlation near $2.4$~Hz can arise from distinct impulses exciting a shared receiver waveguide Green's function, whereas broader-bandwidth or epicentrally co-located correlations (e.g.\ \texttt{S0325b}/\texttt{S1015f}, \texttt{S0314b}/\texttt{S0439a}/\texttt{S1133c}, \texttt{S0303a}, \texttt{S1047a}, and the $C_{3\mathrm{C}} = 0.91$--$0.93$ MY~35--36 SHF fracture clocks) reflect persistent localized source zones.
+  \item \textbf{Teleseismic Envelope Similarity vs.\ Coda Phase Decoherence.} While $1$-frame multi-phase indexing completely resolves dyadic Haar step-alignment loss on $9.4$--$87.6$~s body-wave packets, our $230.4$~s teleseismic $P{+}S$ ablation demonstrates that 3-D lithospheric scattering prevents linear waveform phase correlation across multi-minute $P$-to-$S$ wavetrains; recovering additional distant low-frequency multiplets beyond $87.6$~s requires dual-window ($P$-only $\oplus$ $S$-only) split-phase indexing with pre-inpainted glitch steps \cite{Scholz2020Glitches,Dahmen2024Denoising}.
+  \item \textbf{Generality to Future Planetary Missions and Full-Archive Science.} Upcoming single-station and sparse-array missions---including NASA's Farside Seismic Suite on the Moon and Dragonfly on Titan---face analogous diurnal thermal swings, convective wind regimes, and telemetry constraints. More broadly, the same $2{,}048$-bit SIMD rank-sum join architecture scales across continuous and discrete scientific archives alike, from $2.90 \times 10^6$ bioactive molecules ($4.20 \times 10^{12}$ pairs in $15.4$~s at $T \ge 0.80$), $2.95 \times 10^6$ protein domain windows ($4.35 \times 10^{12}$ pairs in $3.79$~s), and $3.66 \times 10^6$ biomedical abstracts ($6.69 \times 10^{12}$ pairs in $1.89$~s in $893$~MB RAM) to the $1.19 \times 10^8$-window ($1.97 \times 10^{15}$-pair) four-year Martian multiscale census presented here. Pre-screening in native oblique sensor coordinates combined with local-MAD binary LSH self-joins enables complete-mission blind multiplet discovery in minutes on standard portable hardware.
+\end{enumerate}
+
+\section*{Data and Code Availability}
+
+Raw continuous InSight SEIS miniSEED data (\texttt{XB.ELYSE.02.BHU/BHV/BHW}) are publicly archived by the InSight Mars SEIS Data Service at IPGP and IRIS EarthScope (\url{https://doi.org/10.18715/SEIS.INSIGHT.XB_2016}) \cite{InSightSEISData2019}. The Marsquake Service Catalogue V14 is archived at ETH Zurich (\url{https://doi.org/10.12686/a21}) \cite{MQS2023V14}. The complete zero-dependency Rust source code (\texttt{src/mars.rs}, \texttt{src/mseed.rs}), figure-generation pipeline (\texttt{paper/make\_figures.py}), verified multiplet JSON bundle, and interactive observatory are openly available in \texttt{fastscan} (\url{https://github.com/crimeacs/fastscan}; reproduced via \texttt{cargo run -{}-release -{}- mars}).
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}

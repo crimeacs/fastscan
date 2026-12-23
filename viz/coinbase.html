@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>FASTSCAN × COINBASE CDE // Live Perpetuals PnL &amp; Paper-Trading Blotter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="quant.css">
+  <style>
+    .cb-stage {
+      height: calc(100vh - 50px);
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 348px;
+      gap: 10px;
+    }
+    @media (max-width: 1080px) {
+      html, body { height: auto; overflow-y: auto; }
+      .cb-stage { height: auto; grid-template-columns: 1fr; }
+      .cb-hero-panel { min-height: 360px; }
+      .cb-blotter-panel { min-height: 360px; }
+    }
+    .cb-main-col, .cb-rail-col {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cb-hero-panel {
+      flex: 1.08;
+      min-height: 270px;
+    }
+    .cb-blotter-panel {
+      flex: 0.98;
+      min-height: 240px;
+    }
+    .cb-blotter-panel .panel__bar {
+      height: 42px;
+    }
+    .cb-blotter-panel .lens-tabs {
+      flex-shrink: 0;
+      overflow: visible;
+    }
+    .cb-blotter-panel .panel__sub {
+      flex: 1;
+      min-width: 0;
+      text-align: right;
+    }
+    .cb-hero-head {
+      padding: 12px 16px 8px 16px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--line-hair);
+    }
+    .cb-balance-lbl {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--ink-dim);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cb-equity-num {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 30px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--ink);
+      margin-top: 3px;
+      transition: color 0.25s ease;
+    }
+    .cb-equity-num.flash-up { color: var(--emerald); }
+    .cb-equity-num.flash-dn { color: var(--coral); }
+    .cb-pnl-line {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .cb-pnl-main {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+    .cb-pnl-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+    .cb-chart-controls {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .cb-kv-list {
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 11.5px;
+    }
+    .cb-kv-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cb-kv-lbl {
+      color: var(--ink-soft);
+    }
+    .cb-kv-val {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+      color: var(--ink);
+    }
+    .cb-kv-total {
+      margin-top: 3px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line-bright);
+      font-weight: 600;
+    }
+    .cb-kv-total .cb-kv-lbl {
+      color: var(--ink);
+    }
+    .cb-kv-total .cb-kv-val {
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .cb-meter-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 3px;
+      background: var(--bg-well);
+      border: 1px solid var(--line-hair);
+      overflow: hidden;
+      margin: 2px 0 4px 0;
+    }
+    .cb-meter-fill {
+      height: 100%;
+      background: var(--emerald);
+      transition: width 0.25s ease;
+    }
+    .cb-sleeve-list {
+      padding: 8px 14px 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      border-top: 1px solid var(--line-hair);
+    }
+    .cb-sleeve-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--ink-soft);
+    }
+    .cb-empty-state {
+      padding: 28px 16px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--ink-dim);
+    }
+    .pulse-led.is-stale {
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+    .act-btn {
+      background: var(--bg-elev);
+      border: 1px solid var(--line-bright);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .act-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    .act-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="topbar__brand">
+      <span class="pulse-led" id="cb-led" aria-hidden="true"></span>
+      <span class="brand-code">FASTSCAN <b>×</b> COINBASE CDE PAPER PNL</span>
+      <span class="brand-meta mono" id="cb-feed-meta">CONNECTING TO LIVE FEED…</span>
+    </div>
+
+    <div class="topbar__controls">
+      <span class="kpi-pill mono" id="cb-next-scan">Next 5m Scan: —</span>
+      <button type="button" class="act-btn" id="btn-scan-now" title="Trigger immediate NanoIndex 16-perp 2,048-bit scan">Scan 5m Now</button>
+      <a href="quant.html" class="fee-btn" style="text-decoration:none;border:1px solid var(--line-hair);">← 1,152-Strategy Observatory</a>
+    </div>
+  </header>
+
+  <main class="cb-stage">
+    <!-- PRIMARY LEFT COLUMN: HERO PNL CHART + TABBED EXECUTION BLOTTER -->
+    <section class="cb-main-col">
+      <article class="panel cb-hero-panel">
+        <div class="cb-hero-head">
+          <div>
+            <div class="cb-balance-lbl">
+              <span>PORTFOLIO EQUITY (USDC)</span>
+              <span class="v-badge v-VERIFIED_ALPHA" id="cb-conn-badge">LIVE 3S MTM</span>
+            </div>
+            <div class="cb-equity-num" id="cb-hero-equity">$100,000.00</div>
+            <div class="cb-pnl-line">
+              <span class="cb-pnl-main" id="cb-hero-pnl">+$0.00 (+0.00%)</span>
+              <span class="cb-pnl-meta" id="cb-hero-sub">Unrealized: +$0.00 · Realized: +$0.00 · Fees: $0.00</span>
+            </div>
+          </div>
+
+          <div class="cb-chart-controls">
+            <div class="fee-pills" role="group" aria-label="PnL chart series">
+              <button type="button" class="fee-btn is-active" data-series="pnl">Session Net PnL ($)</button>
+              <button type="button" class="fee-btn" data-series="equity">Total Equity ($)</button>
+              <button type="button" class="fee-btn" data-series="backtest">6Y OOS vs S&amp;P 500 ($)</button>
+            </div>
+            <div class="fee-pills" role="group" aria-label="Time window" id="cb-win-group">
+              <button type="button" class="win-btn" data-range="900">15M</button>
+              <button type="button" class="win-btn" data-range="3600">1H</button>
+              <button type="button" class="win-btn" data-range="86400">24H</button>
+              <button type="button" class="win-btn is-active" data-range="0">ALL</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="pnl-canvas"></canvas>
+          <div class="hover-tip mono" id="pnl-tip" style="display:none;"></div>
+        </div>
+      </article>
+
+      <article class="panel cb-blotter-panel">
+        <div class="panel__bar">
+          <nav class="lens-tabs" role="tablist" aria-label="Execution blotter views">
+            <button type="button" class="ltab is-active" data-tab="positions" role="tab" aria-selected="true">
+              Positions <span class="ltab__id" id="cnt-positions">0</span>
+            </button>
+            <button type="button" class="ltab" data-tab="orders" role="tab" aria-selected="false">
+              Open Orders <span class="ltab__id" id="cnt-orders">0</span>
+            </button>
+            <button type="button" class="ltab" data-tab="fills" role="tab" aria-selected="false">
+              Executed Fills <span class="ltab__id" id="cnt-fills">0</span>
+            </button>
+            <button type="button" class="ltab" data-tab="scanner" role="tab" aria-selected="false">
+              16-Perp Live Scanner <span class="ltab__id" id="cnt-scanner">16</span>
+            </button>
+          </nav>
+          <span class="panel__sub mono" id="cb-blotter-hint">Real-time Coinbase CDE integer-lot accounting</span>
+        </div>
+
+        <div class="ledger-table-wrap" id="cb-table-wrap"></div>
+      </article>
+    </section>
+
+    <!-- RIGHT ACCOUNT SNAPSHOTS RAIL: PNL ATTRIBUTION + MARGIN HEALTH + NANOINDEX TELEMETRY -->
+    <aside class="cb-rail-col">
+      <section class="panel">
+        <div class="panel__bar">
+          <div class="panel__title-wrap">
+            <span class="panel__dot panel__dot--emerald"></span>
+            <span class="panel__title">NET PNL WATERFALL</span>
+          </div>
+          <span class="panel__sub mono" id="cb-start-cap">Start $100,000</span>
+        </div>
+        <div class="cb-kv-list" id="cb-pnl-waterfall"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel__bar">
+          <div class="panel__title-wrap">
+            <span class="panel__dot panel__dot--cyan"></span>
+            <span class="panel__title">MARGIN &amp; COLLATERAL</span>
+          </div>
+          <span class="v-badge v-VERIFIED_ALPHA" id="cb-margin-badge">HEALTHY</span>
+        </div>
+        <div class="cb-kv-list" id="cb-margin-box"></div>
+      </section>
+
+      <section class="panel" style="flex:1;min-height:0;">
+        <div class="panel__bar">
+          <div class="panel__title-wrap">
+            <span class="panel__dot panel__dot--amber"></span>
+            <span class="panel__title">NANOINDEX 2,048-BIT ENGINE</span>
+          </div>
+          <span class="panel__sub mono" id="cb-cycle-tag">Cycle #—</span>
+        </div>
+        <div class="cb-kv-list" id="cb-engine-box"></div>
+        <div class="cb-sleeve-list" id="cb-sleeves-box"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="data/quant_tournament.js"></script>
+  <script src="data/coinbase_paper.js"></script>
+  <script src="coinbase.js"></script>
+</body>
+</html>
