@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>FASTSCAN // QUANT — 1,152-Strategy 36-Perp Walk-Forward &amp; Sealed Lockbox Observatory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="quant.css">
+</head>
+<body>
+  <!-- TOP OBSERVATORY BAR -->
+  <header class="topbar" role="banner">
+    <div class="topbar__brand">
+      <span class="pulse-led" aria-hidden="true"></span>
+      <span class="brand-code">FASTSCAN <b>//</b> QUANT LOCKBOX AUDIT</span>
+      <span class="brand-meta mono" id="top-provenance">36 PERPS · 24.13M 5M + 16.47M 1M BARS · NANOINDEX NS/SUB-MS</span>
+    </div>
+
+    <nav class="lens-tabs" role="tablist" aria-label="Strategy family and audit lenses">
+      <button type="button" class="ltab is-active" data-filter="verified" role="tab" aria-selected="true">
+        <span class="ltab__id">META</span>Survivors
+      </button>
+      <button type="button" class="ltab" data-filter="neutral" role="tab" aria-selected="false">
+        <span class="ltab__id">β≈0</span>Market-Neutral
+      </button>
+      <button type="button" class="ltab" data-filter="all" role="tab" aria-selected="false">
+        <span class="ltab__id">1152</span>All Trials
+      </button>
+      <button type="button" class="ltab" data-filter="ensemble" role="tab" aria-selected="false">
+        <span class="ltab__id">ENS</span>Ensembles
+      </button>
+      <button type="button" class="ltab" data-filter="deriv" role="tab" aria-selected="false">
+        <span class="ltab__id">DRV</span>Basis &amp; OI
+      </button>
+      <button type="button" class="ltab" data-filter="lead_statarb" role="tab" aria-selected="false">
+        <span class="ltab__id">L/S</span>Lead-Lag &amp; Arb
+      </button>
+      <button type="button" class="ltab" data-filter="haar" role="tab" aria-selected="false">
+        <span class="ltab__id">2D</span>Haar · Fly · OPH
+      </button>
+      <button type="button" class="ltab" data-filter="falsified" role="tab" aria-selected="false">
+        <span class="ltab__id">NULL</span>Falsified
+      </button>
+    </nav>
+
+    <div class="topbar__controls">
+      <div class="fee-pills" role="group" aria-label="Evaluation sample window">
+        <button type="button" class="win-btn is-active" data-win="full" title="Stitched Walk-Forward (2020–2025-05) + Sealed 18-Month Lockbox (2025-06–2026-11)">WF + Lockbox</button>
+        <button type="button" class="win-btn" data-win="wf" title="Walk-Forward Validation Only (2020-11 .. 2025-05)">WF 20–25</button>
+        <button type="button" class="win-btn" data-win="lockbox" title="Untouched Sealed Out-of-Sample Lockbox (2025-06 .. 2026-11)">Lockbox 25–26</button>
+      </div>
+      <div class="fee-pills" role="group" aria-label="Execution realism track">
+        <button type="button" class="fee-btn" data-fee="gross">Gross</button>
+        <button type="button" class="fee-btn" data-fee="maker">1m-Maker+Fund</button>
+        <button type="button" class="fee-btn is-active" data-fee="taker">Taker+Slip+Fund</button>
+      </div>
+      <a href="coinbase.html" class="fee-btn" style="text-decoration:none;color:#49c5f0;border:1px solid rgba(73,197,240,0.45);border-radius:5px;padding:4px 9px;margin-left:6px;font-family:'JetBrains Mono',monospace;font-size:11px;" title="Open Live Coinbase US CDE 24/7 Perpetuals Paper-Trading Blotter">Coinbase Live Paper →</a>
+    </div>
+  </header>
+
+  <!-- TWO-COLUMN PRECISION QUANT STAGE -->
+  <main class="observatory-grid">
+    <!-- LEFT COLUMN: EXECUTIVE AUDIT BANNER + WALK-FORWARD & LOCKBOX EQUITY SCOPE + FALSIFICATION SCATTER -->
+    <section class="col-left">
+      <article class="finding-banner" id="finding-banner">
+        <div class="fb-top">
+          <span class="fb-eyebrow mono" id="fb-eyebrow">CAUSAL ALIKE::INDEX // 22 ORTHOGONAL 2,048-BIT SPACES // SEALED LOCKBOX VERIFIED</span>
+          <div class="fb-kpis mono" id="fb-kpis"></div>
+        </div>
+        <h1 class="fb-title" id="fb-title">Trillion-pair 2,048-bit analog engine clears Sealed 18-Month Lockbox net of slippage, adverse selection &amp; funding</h1>
+        <p class="fb-body" id="fb-body">
+          Loading survivorship-free 36-perpetual derivatives &amp; 16.47M 1-minute execution audit…
+        </p>
+        <div class="fb-rival">
+          <span class="rival-tag mono">ZERO-LEAKAGE PROTOCOL</span>
+          <span id="fb-rival-text">2 delisted + 9 crashed (-95%) perps · 50h causal fold embargo · cumulative trials M penalized in BH-FDR &amp; DSR · exact 8h funding + uncapped tick/liquidity slippage + strict 1m-only Maker fills.</span>
+        </div>
+      </article>
+
+      <!-- Walk-Forward + Sealed Lockbox Cumulative Log-Equity Panel -->
+      <section class="panel equity-panel" aria-label="Out-of-sample Walk-Forward and Sealed Lockbox equity curves">
+        <div class="panel__bar">
+          <div class="panel__title-wrap">
+            <span class="panel__dot panel__dot--emerald"></span>
+            <h2 class="panel__title" id="equity-heading">WALK-FORWARD + SEALED LOCKBOX EQUITY</h2>
+            <span class="panel__sub mono" id="equity-subtitle">LOADING…</span>
+          </div>
+          <div class="matrix-toggles">
+            <button type="button" class="chip-toggle is-on" id="tog-fee-fan" title="Overlay Gross, 1m-Maker+Adv+Fund, and Taker+Slip+Fund tracks">Gross / Mkr / Tkr Fan</button>
+            <button type="button" class="chip-toggle is-on" id="tog-btc-bench" title="Overlay Real S&P 500 Total Return (SPY), BTC Hold &amp; Matched Linear Multi-Factor Ablation">S&amp;P 500 &amp; Baselines</button>
+            <button type="button" class="chip-toggle is-on" id="tog-folds" title="Show 8 Walk-Forward folds + Sealed Lockbox boundary">Folds &amp; Lockbox</button>
+          </div>
+        </div>
+        <div class="canvas-wrap equity-canvas-wrap">
+          <canvas id="cv-equity"></canvas>
+          <div id="equity-tip" class="hover-tip mono" hidden></div>
+        </div>
+      </section>
+
+      <!-- Lower Split: Multiple-Testing & Fee Falsification Scatter + 10-Family Performance Matrix -->
+      <div class="bottom-split-row">
+        <section class="panel scatter-panel" aria-label="Net Sharpe versus Daily Turnover and Fee Survival Scatter">
+          <div class="panel__bar">
+            <div class="panel__title-wrap">
+              <span class="panel__dot panel__dot--amber"></span>
+              <h2 class="panel__title">TURNOVER vs NET SHARPE SURVIVAL</h2>
+              <span class="panel__sub mono">CLICK ANY DOT</span>
+            </div>
+            <span class="panel__sub mono" id="scatter-summary">1,152 TRIALS</span>
+          </div>
+          <div class="canvas-wrap scatter-canvas-wrap">
+            <canvas id="cv-scatter"></canvas>
+            <div id="scatter-tip" class="hover-tip mono" hidden></div>
+          </div>
+        </section>
+
+        <section class="panel family-panel" aria-label="10-Family Net Sharpe and Ablation Lift Comparison">
+          <div class="panel__bar">
+            <div class="panel__title-wrap">
+              <span class="panel__dot panel__dot--cyan"></span>
+              <h2 class="panel__title">10-FAMILY ALPHA &amp; ABLATION</h2>
+            </div>
+            <span class="panel__sub mono" id="family-verdict">TOP &amp; MEDIAN SR</span>
+          </div>
+          <div class="canvas-wrap family-canvas-wrap">
+            <canvas id="cv-families"></canvas>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: OSCILLOSCOPE (TWIN FAN / 11-FOLD LOCKBOX AUDIT / 6x6 CORR MATRIX) + 1,152-STRATEGY LEDGER -->
+    <section class="col-right">
+      <section class="panel scope-panel" aria-label="Historical analog fan, 11-fold lockbox audit, and sleeve correlation matrix">
+        <div class="panel__bar">
+          <div class="panel__title-wrap">
+            <span class="panel__dot panel__dot--violet"></span>
+            <h2 class="panel__title" id="scope-heading">2,048-BIT ANALOG &amp; LOCKBOX DIAGNOSTICS</h2>
+          </div>
+          <div class="scope-modes" role="group" aria-label="Oscilloscope display mode">
+            <button type="button" class="sbtn" data-scope="corr" id="btn-scope-corr">6×6 Sleeve Corr</button>
+            <button type="button" class="sbtn is-active" data-scope="folds" id="btn-scope-folds">11-Fold + Lockbox</button>
+            <button type="button" class="sbtn" data-scope="analogs" id="btn-scope-analogs">Twin Waveform Fan</button>
+          </div>
+        </div>
+
+        <div class="scope-dossier">
+          <div class="sd-main">
+            <span class="sd-badge mono" id="sd-badge">DIAGNOSTIC</span>
+            <h3 class="sd-name" id="sd-name">Loading quant campaign…</h3>
+            <div class="sd-step-btns" id="sd-step-wrap">
+              <button type="button" class="step-btn" id="btn-prev-case" title="Previous analog case">‹ Twin</button>
+              <span class="mono sd-idx" id="sd-idx">1 / —</span>
+              <button type="button" class="step-btn" id="btn-next-case" title="Next analog case">Twin ›</button>
+            </div>
+          </div>
+          <p class="sd-explain" id="sd-explain">—</p>
+          <div class="sd-metrics mono" id="sd-metrics"></div>
+        </div>
+
+        <div class="canvas-wrap scope-canvas-wrap">
+          <canvas id="cv-scope"></canvas>
+        </div>
+      </section>
+
+      <!-- 1,152-Strategy + Meta-Portfolio + 8-Baseline Interactive Leaderboard -->
+      <section class="panel ledger-panel" aria-label="1,152-Strategy Walk-Forward and Sealed Lockbox Leaderboard">
+        <div class="panel__bar">
+          <div class="panel__title-wrap">
+            <h2 class="panel__title">1,152-STRATEGY &amp; LOCKBOX LEDGER</h2>
+            <span class="panel__sub mono" id="ledger-count">—</span>
+          </div>
+          <div class="ledger-controls">
+            <input type="search" id="search-input" class="search-box mono" placeholder="Search code, lens, BH36, Haar…" aria-label="Filter strategies">
+            <button type="button" class="lf-btn is-active" id="btn-toggle-baselines" title="Include S&amp;P 500 Total Return &amp; 8 matched non-fastscan linear ablation baselines">+ S&amp;P 500 &amp; Ablations</button>
+          </div>
+        </div>
+        <div class="ledger-table-wrap">
+          <table class="ledger-table mono">
+            <thead>
+              <tr>
+                <th data-sort="rank">#</th>
+                <th data-sort="code">Strategy / 2,048-bit Lens</th>
+                <th data-sort="wf_sr" class="is-sorted">WF SR ($100k) ▾</th>
+                <th data-sort="lb_sr">Lockbox SR ($100k)</th>
+                <th data-sort="ablation">Ablation · β_BTC</th>
+                <th data-sort="dd_folds">MaxDD · Folds</th>
+                <th data-sort="verdict">Verdict</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="data/quant_tournament.js"></script>
+  <script src="quant.js"></script>
+</body>
+</html>

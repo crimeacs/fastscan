@@ -21,18 +21,24 @@
 //! ```
 
 pub mod alike;
+pub mod atlas;
 #[doc(hidden)]
 pub mod cli;
 pub mod clones;
 pub mod dedup;
+pub mod discover;
 pub mod encode;
 pub mod fingerprint;
 pub mod grow;
 pub mod ignore;
 pub mod join;
 pub mod json;
+pub mod mars;
+pub mod mseed;
 pub mod par;
 pub mod pmdm;
+pub mod quant;
 pub mod search;
 pub mod seeds;
 pub mod simd;
+pub mod studio;

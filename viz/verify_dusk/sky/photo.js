@@ -1,0 +1,2 @@
+const fs=require('fs');const S0=1543209050,SOL=88775.244,rad=Math.PI/180;const src=fs.readFileSync(process.argv[2],'utf8');const a=src.indexOf('const sunAz='),b=src.indexOf('// x east, y up');const {sun,sunAz}=eval('(()=>{'+src.slice(a,b)+';return{sun,sunAz}})()');
+for(const [s,h] of [[145,18.5],[145,18.7758],[145,5.5]]){const v=sun(s+h/24);console.log(s,h,'alt',Math.asin(v[1])/rad+.33,'az',sunAz(v))}

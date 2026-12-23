@@ -1,0 +1,57 @@
+// node score.mjs OUT.wav : the soundtrack. All percussion marked "crack" is real InSight data, 20 samples a second played 60 to 90 times faster.
+import fs from 'node:fs'; import path from 'node:path';
+const here = path.dirname(new URL(import.meta.url).pathname), window = {}; new Function('window', fs.readFileSync(here + '/data.js', 'utf8'))(window); const D = window.DATA;
+const R = 48000, N = R * 120, L = new Float32Array(N), Q = new Float32Array(N), sL = new Float32Array(N), sR = new Float32Array(N), duck = new Float32Array(N).fill(1);
+let seed = 1; const rnd = () => ((seed = Math.imul(seed, 1103515245) + 12345 | 0) >>> 8) / 8388608 - 1, hz = m => 440 * 2 ** ((m - 69) / 12), TAU = Math.PI * 2;
+function add(t0, len, f, { pan = 0, send = .2, d = 0 } = {}) { const a = Math.round(t0 * R), n = Math.round(len * R), l = Math.cos((pan + 1) * Math.PI / 4), r = Math.sin((pan + 1) * Math.PI / 4);
+  for (let i = 0; i < n && a + i < N; i++) { if (a + i < 0) continue; const v = f(i / R, i / n) * (d ? 1 - d * (1 - duck[a + i]) : 1); L[a + i] += v * l; Q[a + i] += v * r; sL[a + i] += v * l * send; sR[a + i] += v * r * send; } }
+// --- instruments
+const kicks = [], kick = (t, v = .5) => { kicks.push(t); add(t, .32, x => v * Math.sin(TAU * (46 * x + 5.5 * (1 - Math.exp(-x * 32)))) * Math.exp(-x * 10) * Math.min(1, x * 600), { send: .02 }); };
+const hat = (t, v = .05, len = .05) => { let p = 0, q = 0; add(t, len * 3, x => { const n = rnd(), h = n - p; p = n; const o = h - q * .4; q = h; return o * v * 1.9 * Math.exp(-x / len * 1.6); }, { pan: .25, send: .1 }); };
+const clap = (t, v = .16) => { let b = 0, c = 0; add(t, .25, x => { const n = rnd(); b += (n - b) * .45; c += (b - c) * .12; return (b - c) * v * (Math.exp(-x * 20) + .6 * Math.exp(-Math.abs(x - .012) * 300)); }, { send: .35 }); };
+const pluck = (t, m, v = .1, pan = 0, bright = 5, dec = 6) => { const w = TAU * hz(m); add(t, .9, x => v * Math.exp(-x * dec) * Math.min(1, x * 400) * Math.sin(w * x + bright * Math.exp(-x * 14) * Math.sin(w * 2 * x) * .35), { pan, send: .45, d: .3 }); };
+const bass = (t, m, len, v = .2) => { const w = TAU * hz(m); add(t, len, (x, k) => { const e = Math.min(1, x * 80) * Math.min(1, (1 - k) * 12); return v * e * (Math.sin(w * x) + .35 * Math.sin(2 * w * x) * Math.exp(-x * 4) + .12 * Math.sin(3 * w * x)); }, { send: .02, d: .7 }); };
+const pad = (t, len, notes, v = .05, cut = 900) => notes.forEach((m, i) => [-1, 1].forEach(s => { const f = hz(m) * (1 + s * .0028); let ph = i * .37 + (s > 0 ? .5 : 0), a = 0, b = 0; add(t, len, (x, k) => { ph = (ph + f / R) % 1; const c = 1 - Math.exp(-TAU * cut * (.55 + .45 * Math.sin(k * Math.PI)) / R); a += (ph * 2 - 1 - a) * c; b += (a - b) * c; return b * v * Math.min(1, x / 1.1) * Math.min(1, (1 - k) * len / 1.1); }, { pan: s * .65, send: .5, d: .55 }); }));
+const crack = (t, trace, v = .5, speed = 75, pan = 0, send = .5) => { const len = trace.length / 20 / speed; add(t, len, (x, k) => { const p = x * speed * 20, i = Math.floor(p), f = p - i, s = (1 - Math.cos(f * Math.PI)) / 2; return v * ((trace[i] || 0) * (1 - s) + (trace[i + 1] || 0) * s) * Math.min(1, k * 20, (1 - k) * 6); }, { pan, send }); };
+const riser = (t, len, v = .12) => { let a = 0, b = 0; add(t, len, (x, k) => { const c = .015 + .35 * k * k; a += (rnd() - a) * c; b += (a - b) * .02; return (a - b) * v * k * k * Math.min(1, (1 - k) * 60); }, { send: .3 }); };
+const boom = (t, v = .6) => { add(t, 2.2, x => v * Math.sin(TAU * (34 * x + 3 * (1 - Math.exp(-x * 9)))) * Math.exp(-x * 2.2) * Math.min(1, x * 300), { send: .25 }); let a = 0; add(t, 1.2, x => { a += (rnd() - a) * .2 * Math.exp(-x * 3); return a * v * .5 * Math.exp(-x * 5); }, { send: .5 }); };
+const tick = (t, m, v = .06, pan = 0) => add(t, .07, x => v * Math.sin(TAU * hz(m) * x) * Math.exp(-x * 70), { pan, send: .3 });
+// --- harmony: Dm9, Bbmaj9, Fmaj9, C6 ; two bars each
+const CH = [[50, 57, 60, 64, 65], [46, 53, 57, 60, 62], [41, 53, 57, 60, 67], [48, 55, 57, 62, 64]], ROOT = [38, 34, 41, 36], chord = t => Math.floor((t + 1e-6) / 4) % 4;
+const [A, B] = [D.raster[4], D.raster[14]];
+// grooves first, so that everything else can duck under the kick
+const groove = (a, b, level) => { for (let t = a; t < b - .01; t += .5) { const beat = Math.round(t * 2); if (level > 1 || beat % 2 === 0) kick(t, level > 1 ? .5 : .36); if (level > 1 && beat % 2) clap(t, .2); if (level > 0) hat(t + .25, .05 + .02 * level); if (level > 1) { hat(t + .125, .018); hat(t + .375, .025); } } };
+groove(20, 34, 1); groove(34, 46, 1); groove(47, 56, 2); groove(58, 66, 1); groove(77, 85.9, 2); groove(88, 97.4, 1); groove(101, 114.4, 2);
+for (const t of kicks) for (let i = 0; i < .28 * R; i++) { const k = Math.round(t * R) + i; if (k < N) duck[k] = Math.min(duck[k], 1 - Math.exp(-i / R * 13)); }
+// act 1: wind and two cracks
+{ let a = 0, b = 0; add(0, 18, (x, k) => { a += (rnd() - a) * (.012 + .008 * Math.sin(x * .9) + .004 * Math.sin(x * 2.3)); b += (a - b) * .003; return (a - b) * .5 * Math.min(1, x / 1.5, (18 - x) / 1.5); }, { send: .2 }); }
+pad(0, 9.5, [38, 50, 57], .06, 420); crack(1.05, A, .75, 60, -.2, .8); boom(1.42, .3); crack(4.2, B, .75, 60, .25, .8); boom(4.55, .3); crack(6.85, A, .5, 60, -.6, .8); crack(6.85, B, .5, 60, .6, .8); [62, 69, 76].forEach((m, i) => pluck(7.1 + i * .06, m, .13, 0, 4, 2.5));
+// act 2: the zoom out
+pad(9, 9.4, [38, 50, 57, 60], .06, 700); riser(9.2, 4.5, .5); for (let t = 9.25, i = 0; t < 13.6; t += .125, i++) tick(t, 62 + [0, 7, 12, 14, 19][i % 5] + 12 * Math.floor((t - 9) / 2.4), .02 + .035 * (t - 9) / 4.6, Math.sin(i)); boom(13.75, .75); crack(13.75, A, .3, 90); pluck(15.3, 57, .14, -.3, 6, 3); [69, 74, 81].forEach((m, i) => pluck(16.3 + i * .07, m, .13, .2, 4, 2.6)); riser(17, 1, .25);
+// body: chords, bass, arpeggio
+const body = (a, b, { arp = 0, low = 0, p = .045, cut = 900, oct = 12 }) => { for (let t = a; t < b - .01;) { const e = Math.min(b, (Math.floor(t / 4 + 1e-6) + 1) * 4), c = chord(t); if (p) pad(t, e - t + .6, CH[c], p, cut); if (low) for (let x = t; x < e - .01; x += .5) bass(x + .0, ROOT[c] + (Math.round(x * 2) % 8 === 7 ? 12 : 0), .42, low);
+  if (arp) for (let x = t, i = Math.round(t * 4); x < e - .01; x += .25, i++) pluck(x, CH[c][[0, 2, 4, 3, 1, 4, 2, 3][i % 8]] + oct + (i % 16 > 11 ? 12 : 0), arp * (i % 4 ? .75 : 1), Math.sin(i * 2.4) * .6); t = e; } };
+body(18, 34, { arp: .07, p: .04, cut: 700 }); body(34, 47, { arp: .075, low: .2, p: .04 }); body(47, 56, { arp: .085, low: .24, p: .045, cut: 1300 }); body(56, 66, { arp: .06, low: .14, p: .045 }); body(66, 76, { p: .055, cut: 600 });
+body(76.8, 86, { arp: .09, low: .26, p: .05, cut: 1700 }); body(86, 98, { arp: .06, low: .17, p: .065, cut: 1300 }); body(98, 101, { p: .06, cut: 700 }); body(101, 114.5, { arp: .09, low: .25, p: .055, cut: 1900 });
+// what is on screen, heard
+for (let c = 0; c < 32; c++) tick(20 + c * .035, 50 + c * .8, .03, c / 16 - 1); riser(26.6, 1.3, .2); crack(29.3, A, .3, 75, -.4); crack(29.5, B, .3, 75, .4); [0, 1, 2, 3].forEach(i => tick(36.3 + i * .14, 74, .09, -.4)); pluck(36.75, 81, .15, 0, 4, 3); pluck(37.3, 63, .09, .4, 9, 5);
+for (let q = 0; q < 5; q++) pluck(42.3 + q * .4, [69, 72, 76, 77, 81][q], .13, q / 4 - .5, 5, 3.5); { const r = (() => { let s = 9; return () => (s = s * 16807 % 2147483647) / 2147483647; })(); for (let i = 0; i < 90; i++) tick(47.6 + r() * 1.5, 62 + [0, 3, 7, 10, 12, 15][Math.floor(r() * 6)] + 12, .035, r() * 2 - 1); }
+[49.3, 51.6, 52.32, 52.82, 53.32, 53.82, 54.18, 54.42, 55.35].forEach((t, i) => { pluck(t, 74 + [0, 3, 5, 7][i % 4], .13, 0, 4, 4); pluck(t + .03, 81, .08, .3, 4, 4); }); riser(54, 2, .3); boom(56.05, .4); riser(57.1, .8, .2); clap(57.95, .16); riser(58.1, .7, .2); clap(58.85, .16);
+for (let i = 0; i < 9; i++) pluck(61.9 + i * .3, 62 + [0, 3, 5, 7, 10, 12, 15, 17, 19][i], .13, i / 5 - .8, 4, 3.5);
+// true scale: each zoom falls, each landing rings
+boom(66.3, .6); [68.1, 71.1, 73.6].forEach((t, i) => { pluck(t, 69 + i * 5, .2, 0, 4, 1.8); pluck(t + .04, 76 + i * 5, .12, .2, 4, 1.8); }); riser(69.4, 1.3, .55); boom(70.75, .55); riser(72.1, 1.1, .55); boom(73.25, .55); riser(75, 1.75, .6);
+boom(76.8, .95); crack(76.8, A, .5, 90); crack(80.4, B, .3, 90); boom(80.4, .45);
+// every row of the Mars figure is played as it is drawn
+D.raster.forEach((v, i) => crack(i < 8 ? 89.4 + i * .14 : 92.4 + (i - 8) * .14, v, .2, 85, i / 9 - 1, .6)); boom(86.1, .5); boom(92.35, .35); tick(93.2, 86, .12); tick(93.32, 86, .12);
+boom(98.1, .7); [62, 69, 74, 77].forEach((m, i) => pluck(98.8 + i * .08, m + 7, .14, i / 2 - .75, 4, 2)); riser(100, 1, .3); [0, 1, 2, 3].forEach(i => pluck(101.5 + i * .5, [74, 77, 81, 84][i], .15, i / 2 - .75, 5, 3)); for (let i = 0; i < 6; i++) { const t = 107.1 + i * .55; pluck(t, [69, 72, 74, 77, 79, 81][i], .1, i % 2 ? .5 : -.5); pluck(t + 1.3, [81, 84, 86, 89, 91, 93][i], .11, i % 2 ? .5 : -.5, 3, 3); } riser(113.4, 1.8, .55);
+// end: D major at last
+boom(115.2, .9); pad(115.1, 4.9, [38, 50, 57, 62, 66, 69], .075, 1700); [62, 66, 69, 74, 78, 81].forEach((m, i) => pluck(115.3 + i * .11, m + 12 * (i > 3), .15, i / 3 - .8, 4, 1.6)); crack(116.3, A, .45, 60, 0, .9); pluck(117, 86, .12, .3, 3, 1.4);
+// --- reverb: eight damped combs into two allpasses, a side each
+function verb(x, off) { const y = new Float32Array(N); for (const d0 of [1557, 1617, 1491, 1422, 1277, 1356, 1188, 1116]) { const d = Math.round(d0 * 1.55) + off, b = new Float32Array(d); let p = 0, lp = 0; for (let i = 0; i < N; i++) { const o = b[p]; lp = o * .68 + lp * .32; b[p] = x[i] + lp * .86; p = p + 1 === d ? 0 : p + 1; y[i] += o * .125; } }
+  for (const d of [556 + off, 341 + off]) { const b = new Float32Array(d); let p = 0; for (let i = 0; i < N; i++) { const o = b[p], v = y[i]; y[i] = o - v * .5; b[p] = v + o * .5; p = p + 1 === d ? 0 : p + 1; } } return y; }
+const vL = verb(sL, 0), vR = verb(sR, 37); let pk = 0, hp = [0, 0], sh = [0, 0], px = [0, 0];
+const ch = [L, Q].map((x, c) => { const v = c ? vR : vL, o = new Float32Array(N); for (let i = 0; i < N; i++) { const r = x[i] + v[i] * .9; sh[c] += (r - sh[c]) * .24; const s = r + 1.3 * (r - sh[c]); hp[c] =   .9955 * (hp[c] + s - px[c]); px[c] = s; o[i] = Math.tanh(hp[c] * 1.25) * Math.min(1, i / 2400, (N - i) / (R * .8)); pk = Math.max(pk, Math.abs(o[i])); } return o; });
+const buf = Buffer.alloc(44 + N * 4); buf.write('RIFF', 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22); buf.writeUInt32LE(R, 24); buf.writeUInt32LE(R * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(N * 4, 40);
+for (let i = 0; i < N; i++) for (let c = 0; c < 2; c++) buf.writeInt16LE(Math.round(ch[c][i] / pk * .89 * 32767), 44 + i * 4 + c * 2); fs.writeFileSync(process.argv[2], buf);
+// a look at the mix, since a script cannot listen: loudness, and the share below 150 Hz and above 3 kHz, every 4 s
+let l1 = 0, h1 = 0; const rows = []; for (let s = 0; s < 30; s++) { let e = 0, lo = 0, hi = 0, m = 0; for (let i = s * 4 * R; i < (s + 1) * 4 * R; i++) { const v = (ch[0][i] + ch[1][i]) / 2 / pk * .89; l1 += (v - l1) * .0195; h1 += (v - h1) * .325; e += v * v; lo += l1 * l1; hi += (v - h1) ** 2; m = Math.max(m, Math.abs(v)); } rows.push(`${s * 4}s ${(10 * Math.log10(e / 4 / R)).toFixed(1)}dB low ${(lo / e * 100).toFixed(0)}% high ${(hi / e * 100).toFixed(0)}% peak ${m.toFixed(2)}`); } console.log('peak before gain', pk.toFixed(2)); console.log(rows.join('\n'));

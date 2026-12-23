@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Four Years Listening to Mars — What Hid Inside the Wind</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="mars.css">
+</head>
+<body>
+  <!-- MINIMAL STICKY STORY NAV -->
+  <header class="topnav">
+    <div class="topnav__inner">
+      <a href="#top" class="brand">
+        <span class="brand-dot"></span>
+        <span>Four Years Listening to Mars</span>
+      </a>
+      <nav class="chapter-links" aria-label="Story chapters">
+        <a href="#act-picture">1. The 4-Year Picture</a>
+        <a href="#act-proof">2. Hear Quakes in the Wind</a>
+        <a href="#act-globe">3. Where on Mars</a>
+        <a href="#act-honesty">4. How We Checked Ourselves</a>
+      </nav>
+      <div class="topnav__right" style="display:flex;gap:10px;align-items:center;">
+        <a href="paper/mars_insight_fastscan_arxiv.pdf" target="_blank" rel="noopener" class="pill-audio" style="text-decoration:none;border-color:rgba(245,165,56,0.45);color:#f5a538;">
+          📄 arXiv Paper (PDF)
+        </a>
+        <button type="button" class="pill-audio" id="nav-play-clean" title="Hear an averaged Marsquake signal">
+          🔊 Hear Mars Signal
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="story-shell">
+    <!-- =====================================================================
+         HERO & ACT 1: WHAT DID WE DISCOVER? (ONE BIG 4-YEAR PICTURE)
+    ====================================================================== -->
+    <section class="hero-section" id="act-picture">
+      <p class="kicker">NASA INSIGHT COMPLETE ARCHIVE · 1,364 MARTIAN DAYS (2019–2022)</p>
+      <h1 class="hero-headline">What We Found Hiding Inside Four Years of Martian Wind</h1>
+      <p class="hero-lead">
+        For four Earth years, a single ultra-sensitive microphone sat on the plains of Mars waiting for the ground to shake. At night it heard over a thousand Marsquakes—but every morning when solar winds rose, it went <strong>91% blind for ten hours</strong>. By comparing every minute of those four years against every other minute to find <strong>repeating twin vibrations</strong>, three unexpected discoveries jumped out of the static.
+      </p>
+
+      <!-- THREE PLAIN-ENGLISH DISCOVERY CARDS (CLICK TO LIGHT UP THE 4-YEAR CHART) -->
+      <div class="discovery-trio" role="tablist" aria-label="Three main discoveries">
+        <button type="button" class="dcard is-active" data-story="noon_quakes" role="tab" aria-selected="true">
+          <span class="dcard__num dcard__num--gold">Discovery 1</span>
+          <h2 class="dcard__title">Hidden daytime wavepackets inside Martian wind</h2>
+          <p class="dcard__desc">
+            Random afternoon wind never reproduces a multi-second night wavepacket. Phase-coherent 3-axis matching across 5 timescales uncovers <strong id="stat-day-quakes">23 subsurface multiplets (172 uncataloged repeats)</strong>—bridging Cerberus Fossae quakes 1 Martian year apart.
+          </p>
+        </button>
+
+        <button type="button" class="dcard" data-story="dust_blanket" role="tab" aria-selected="false">
+          <span class="dcard__num dcard__num--cyan">Discovery 2</span>
+          <h2 class="dcard__title">Same rocks crack 1 Martian year apart—dust silences 99.3%</h2>
+          <p class="dcard__desc">
+            Individual fractures crack at sunset, go <strong>100% silent for 500+ days</strong> when winter dust blankets the dusk sky, and wake back up <strong>one full Martian year (668 days) later</strong> across <strong>53 &amp; 43 repeats</strong> with <strong>93% identical waveforms</strong>.
+          </p>
+        </button>
+
+        <button type="button" class="dcard" data-story="spring_trap" role="tab" aria-selected="false">
+          <span class="dcard__num dcard__num--violet">Discovery 3</span>
+          <h2 class="dcard__title">66 NASA Marsquakes &amp; the cold-spring compass trap</h2>
+          <p class="dcard__desc">
+            Checking the sensor’s three tilted springs directly reveals <strong>66 published NASA Marsquake windows</strong> with an unflagged one-spring pop—<strong>89% on the West spring</strong>, swinging Mars’s compass by up to <strong>92°</strong>.
+          </p>
+        </button>
+      </div>
+
+      <!-- BIG FULL-WIDTH 4-YEAR MARTIAN DAY-AND-NIGHT PICTURE -->
+      <div class="figure-card">
+        <div class="figure-header">
+          <div>
+            <h3 class="figure-title" id="matrix-caption-title">Every Martian day from midnight to midnight: hidden daytime quakes linked to their nighttime twins</h3>
+            <p class="figure-sub" id="matrix-caption-sub">
+              Each column is one Martian day (2019–2022); vertical position is the local time of day on Mars. Click any glowing dot or connecting line to inspect and hear its recording below.
+            </p>
+          </div>
+          <div class="before-after-bar">
+            <button type="button" class="ba-btn" id="btn-show-nasa-only">Before: Only NASA’s Catalog</button>
+            <button type="button" class="ba-btn is-active" id="btn-show-with-ours">After: With Twin-Wave Search</button>
+          </div>
+        </div>
+
+        <div class="matrix-stage">
+          <canvas id="cv-matrix" aria-label="Four years of Martian vibrations plotted by day and Martian hour of day"></canvas>
+          <div id="matrix-tooltip" class="tooltip" hidden></div>
+        </div>
+
+        <div class="figure-legend">
+          <span><i class="sw sw--nasa"></i>NASA cataloged event (2,715)</span>
+          <span><i class="sw sw--gold"></i>Subsurface &amp; waveguide multiplets (23 families)</span>
+          <span><i class="sw sw--cyan"></i>Orbital-year sunset fracture clocks (36 families)</span>
+          <span><i class="sw sw--violet"></i>Midday dust-devil tilt corridors (42 families)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ACT 2: SEE & HEAR THE PROOF YOURSELF
+    ====================================================================== -->
+    <section class="story-section" id="act-proof">
+      <div class="section-intro">
+        <p class="kicker">2 · SEE &amp; HEAR THE EVIDENCE</p>
+        <h2 class="section-headline">How to Hear a Marsquake Inside a Windstorm</h2>
+        <p class="section-lead">
+          Wind is chaotic—it never shakes the ground in the same 30-second rhythm twice. When the same underground crack slips on seventeen different days, lining up those recordings cancels out the random wind and makes the buried Marsquake snap into focus.
+        </p>
+      </div>
+
+      <!-- 4 CURATED HUMAN-LANGUAGE EXAMPLES -->
+      <div class="preset-strip" id="preset-strip" role="group" aria-label="Featured real examples from Mars">
+        <button type="button" class="preset-pill is-active" data-preset="quake_day_night">
+          <strong>Daytime-piercing marsquake multiplets</strong>
+          <span>23 subsurface families · Cerberus Fossae &amp; daytime wind</span>
+        </button>
+        <button type="button" class="preset-pill" data-preset="mantle_broadband">
+          <strong>0.36 Hz round-the-clock multiplet</strong>
+          <span>6 repeats · noon wind &amp; midnight (p = 0.51)</span>
+        </button>
+        <button type="button" class="preset-pill" data-preset="boulder_year">
+          <strong>668-day Martian-year fracture clock</strong>
+          <span>53 sunset cracks · wakes up 1 Martian year later (CC 0.91)</span>
+        </button>
+        <button type="button" class="preset-pill" data-preset="noon_whirlwind">
+          <strong>Midday whirlwind corridor</strong>
+          <span>206 dust devils tilting the plains (10.5× clearer)</span>
+        </button>
+      </div>
+
+      <div class="proof-grid">
+        <!-- LEFT: CLEAN WAVEFORM STACK + 8 INDIVIDUAL DAYS LINED UP -->
+        <div class="figure-card proof-wave-card">
+          <div class="wave-card-head">
+            <div>
+              <span class="story-tag" id="proof-badge">UNDERGROUND FAULT · IGNORES THE SUN</span>
+              <h3 class="figure-title" id="proof-title">17 twin quakes across 965 Martian days (5 during howling daytime wind)</h3>
+              <p class="figure-sub" id="proof-desc">
+                Top: one noisy afternoon recording versus all 17 occurrences averaged together. Bottom: individual Martian days lined up—blue happened in quiet night, gold happened in daytime wind.
+              </p>
+            </div>
+            <div class="audio-pair">
+              <button type="button" class="hear-btn" id="btn-play-raw">🔊 1 Windy Day</button>
+              <button type="button" class="hear-btn hear-btn--clean" id="btn-play-stack">🔊 Averaged Clear Wave</button>
+            </div>
+          </div>
+          <div class="wave-stage">
+            <canvas id="cv-waterfall" aria-label="Waveform comparison of noisy single day versus averaged wave and individual days lined up"></canvas>
+          </div>
+        </div>
+
+        <!-- RIGHT: THE 24-HOUR WRISTWATCH TEST -->
+        <div class="figure-card proof-clock-card">
+          <span class="story-tag story-tag--subtle">RIVAL EXPLANATION CHECK</span>
+          <h3 class="figure-title">The 24-Hour Wristwatch Test</h3>
+          <p class="figure-sub" id="clock-explain">
+            How do we know a repeating vibration is truly underground and not caused by daily sunlight heating the lander? Plot what time of day it happens on a 24-hour Martian clock.
+          </p>
+          <div class="clock-stage">
+            <canvas id="cv-clock" aria-label="24-hour Martian clock showing whether events scatter around all hours or lock to sunlight"></canvas>
+          </div>
+          <div class="clock-verdict-box" id="clock-verdict-box">
+            <strong id="clock-verdict-headline">Verdict: Fires at any hour of day or night</strong>
+            <span id="clock-verdict-detail">Scattered across midnight, dawn, windy afternoon, and evening — deep rock does not know where the Sun is.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ACT 3: WHERE ON MARS (ONE MICROPHONE ON A WHOLE PLANET)
+    ====================================================================== -->
+    <section class="story-section" id="act-globe">
+      <div class="section-intro">
+        <p class="kicker">3 · MAPPING A PLANET WITH ONE SENSOR</p>
+        <h2 class="section-headline">Where the Shakes Come From—and How a Cold Spring Can Lie</h2>
+        <p class="section-lead">
+          On Earth, thousands of stations triangulate every earthquake. On Mars, NASA had only one lander. Every quake launches a fast push-wave followed by a slower shear-wave: the <strong>seconds between them gives the distance ring</strong> around the lander, and the <strong>direction the ground lurches first gives the compass arc</strong>.
+        </p>
+      </div>
+
+      <div class="globe-grid">
+        <div class="figure-card globe-card">
+          <div class="globe-mode-bar" role="group" aria-label="3D Mars map view">
+            <button type="button" class="gmode-btn is-active" data-gmode="quakes">Underground Quake Rings</button>
+            <button type="button" class="gmode-btn" data-gmode="surface">Nearby Whirlwinds &amp; Rocks</button>
+            <button type="button" class="gmode-btn" data-gmode="glitch">The Cold-Spring Compass Trap (66 NASA Events)</button>
+          </div>
+          <div class="globe-stage" id="globe-stage">
+            <canvas id="gl-mars" aria-label="Interactive 3D globe of Mars around the InSight lander"></canvas>
+            <canvas id="cv-globe-overlay"></canvas>
+          </div>
+          <p class="globe-hint">Drag Mars to rotate · Dashed circle = distance from wave delay · Bright arc = compass bearing from 3D ground motion</p>
+        </div>
+
+        <div class="figure-card globe-story-card">
+          <span class="story-tag" id="gstory-tag">SINGLE-STATION TRIANGULATION</span>
+          <h3 class="figure-title" id="gstory-title">Distance rings across Elysium Planitia &amp; Cerberus Fossae</h3>
+          <p class="gstory-body" id="gstory-body">
+            With one station, honest planetary seismology maps each repeating source as an <strong>arc along its distance ring</strong> rather than pretending to know pinpoint coordinates or magma depths.
+          </p>
+
+          <!-- Interactive Spring-Glitch Mini-Oscilloscope (lights up especially in Cold-Spring Trap mode, and proves 3-spring balance in normal modes!) -->
+          <div class="spring-box">
+            <div class="spring-box__head">
+              <strong id="spring-box-title">Inside the Sensor: Three Tilted Springs</strong>
+              <div class="spring-case-nav" id="spring-case-nav" hidden>
+                <button type="button" class="mini-btn" id="btn-prev-glitch">‹</button>
+                <span class="mono" id="glitch-case-label">S1090e</span>
+                <button type="button" class="mini-btn" id="btn-next-glitch">›</button>
+              </div>
+            </div>
+            <p class="spring-box__sub" id="spring-box-sub">
+              Real ground motion moves all three internal sensor springs together. When extreme cold makes just one spring pop alone, it fakes a compass direction.
+            </p>
+            <div class="spring-canvas-wrap">
+              <canvas id="cv-springs" aria-label="Comparison of the seismometer's three internal tilted springs"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ACT 4: HOW WE KEPT FROM FOOLING OURSELVES (LIMITS & THROWN-OUT TRAPS)
+    ====================================================================== -->
+    <section class="story-section" id="act-honesty">
+      <div class="section-intro">
+        <p class="kicker">4 · SCIENTIFIC GUARDRAILS</p>
+        <h2 class="section-headline">How We Kept From Fooling Ourselves</h2>
+        <p class="section-lead">
+          On a planet whose temperature swings by 70°C every evening, the spacecraft itself creaks and ticks louder than most Marsquakes. Before counting a single discovery, we had to catch and throw out two huge instrument traps.
+        </p>
+      </div>
+
+      <div class="guardrail-trio">
+        <article class="figure-card guard-card">
+          <span class="guard-stat mono">344,512</span>
+          <h3 class="guard-title">One-spring cold snaps stripped</h3>
+          <p class="guard-text">
+            The sensor sits on three tilted springs. True ground motion moves all three; when one spring jumps while the other two sit flat, it is an internal thermal glitch. We quarantined 344,512 of them upfront—and found <strong>66 inside published NASA event windows</strong>.
+          </p>
+        </article>
+
+        <article class="figure-card guard-card">
+          <span class="guard-stat mono" id="stat-rejected-pops">937</span>
+          <h3 class="guard-title">Sharp metal “pop” clusters rejected</h3>
+          <p class="guard-text">
+            Sometimes evening cold makes lander metal snap across all three springs at once in a needle-thin 1-second spike. Comparing wave shape threw out 937 spike families so only multi-wave rolling ground motion survived:
+          </p>
+          <div class="mini-reject-wrap">
+            <canvas id="cv-reject-compare" aria-label="Real rolling Marsquake wave compared against a rejected needle-thin thermal pop"></canvas>
+          </div>
+        </article>
+
+        <article class="figure-card guard-card">
+          <span class="guard-stat mono">1 Lander</span>
+          <h3 class="guard-title">What one microphone still cannot tell</h3>
+          <p class="guard-text">
+            Without a second station on Mars, wave pitch tells how much rocky crust scattered the signal along the way—<strong>not</strong> how deep magma sits. Every location here is shown with its honest distance ring and compass spread.
+          </p>
+        </article>
+      </div>
+
+      <!-- OPTIONAL RESEARCHER DATA DRAWER (COLLAPSED BY DEFAULT SO ZERO CLUTTER!) -->
+      <details class="research-drawer">
+        <summary>
+          <span>For researchers: inspect all <strong id="drawer-count">104</strong> verified repeating waveform families &amp; measurements</span>
+          <span class="drawer-hint">Click any row to load its waveforms and location above</span>
+        </summary>
+        <div class="drawer-table-wrap">
+          <table class="drawer-table">
+            <thead>
+              <tr>
+                <th>Family</th>
+                <th>What It Is</th>
+                <th>Occurrences (In Daytime Wind)</th>
+                <th>Average Time of Day</th>
+                <th>Wave Pitch &amp; Travel Delay</th>
+                <th>NASA Catalog Match</th>
+                <th>Clarity Gain</th>
+              </tr>
+            </thead>
+            <tbody id="drawer-tbody"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <script src="data/mars_census.js"></script>
+  <script src="mars.js"></script>
+</body>
+</html>
