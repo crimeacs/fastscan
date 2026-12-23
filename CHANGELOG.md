@@ -1,5 +1,27 @@
 # Changes
 
+## 0.4.0 (2026-12-23)
+
+### Added
+
+- `fastscan pmdm-lint` (and Python `fastscan.lint_pmdm_xml`), a pre-deposit XML linter for publisher JATS (`<article>`)
+  and NLM PubMed (`<PubmedArticle>`) bundles (`.xml` and `.xml.gz`) that catches carried-over or swapped
+  `<AbstractText>` blocks, recurring series boilerplate in abstracts, and unflagged duplicate publications.
+- `alike::alike_into` and `alike::cross_into` streaming callbacks, avoiding multi-gigabyte output vectors on
+  billion- and trillion-pair runs, and `alike::alike_file` (plus Python `fastscan.alike_file` and `fastscan.cross_bytes`)
+  for bounded-RAM out-of-core tiled `mmap` scans scaling past `u32::MAX` (`u64` row indices; verified across all
+  29,029,586 PubMed abstracts / 421.36 trillion pairs).
+
+### Changed
+
+- **5.13x lower peak RAM (`396 B/row -> 77 B/row`)** in `alike`, `cross`, and `join`: 5-bit `PackedLane` rank storage,
+  active-row-only rank transposition (`seeds::ranks_indexed`), zero-copy virtual concatenation in `cross` (saving
+  `256 * (M + N)` bytes), direct bucket scatter without an intermediate `kept` buffer, and wave-by-wave seed
+  compaction.
+- GitHub Actions `test` and `release` workflows run macOS jobs on `macos-15-intel` (cross-compiling
+  `aarch64-apple-darwin` and `universal2` Python wheels plus source `sdist`) so CI and releases no longer stall or
+  time out in GitHub's congested `macos-latest` arm64 runner queue.
+
 ## 0.3.0 (2026-12-23)
 
 ### Fixed

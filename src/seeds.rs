@@ -21,8 +21,11 @@ const CHUNK: usize = 1024;
 /// the result. In buckets of so many rows, only the first tables report pairs that are nearly equal.
 const CROWD: usize = 1000;
 const FIRST: usize = 24;
-/// Pairs to collect before they are sorted and stored in half the space.
-const MANY: usize = 1 << 22;
+/// Pairs per worker buffer before sorting, deduplicating, and storing in 4 bytes/pair.
+/// Kept at 64K (`512 KB`/thread) instead of 4M (`33.5 MB`/thread) to bound multi-thread peak RAM.
+const MANY: usize = 1 << 16;
+/// Tables per wave before checking cross-table seed volume for compaction.
+const WAVE_TABLES: usize = 48;
 /// Rows whose folds are fetched ahead of the one at work.
 const AHEAD: usize = 24;
 /// About how many pairs of one bucket are compared in full at once.
@@ -32,47 +35,166 @@ const WAYS: usize = 4;
 /// Tables per job. More would leave threads idle at the end, fewer would scatter the seeds of a span.
 const FEW: usize = 4;
 
+/// Vector-friendly 5-bit packed lane for `CHUNK` (1,024) ranks in `0..=31`:
+/// `640 bytes` (`512B` low nibbles + `128B` top bits) instead of `1,024 bytes` (`37.5%` RAM reduction).
+#[derive(Clone, Copy)]
+#[repr(align(16))]
+struct PackedLane {
+    lo: [u8; 512],
+    hi: [u8; 128],
+}
+
+impl PackedLane {
+    #[inline(always)]
+    fn pack(src: &[u8; CHUNK]) -> Self {
+        let mut lo = [0u8; 512];
+        let mut hi = [0u8; 128];
+        for k in 0..512 {
+            lo[k] = (src[k] & 0x0f) | ((src[k + 512] & 0x0f) << 4);
+        }
+        for k in 0..128 {
+            hi[k] = ((src[k] >> 4) & 1)
+                | (((src[k + 128] >> 4) & 1) << 1)
+                | (((src[k + 256] >> 4) & 1) << 2)
+                | (((src[k + 384] >> 4) & 1) << 3)
+                | (((src[k + 512] >> 4) & 1) << 4)
+                | (((src[k + 640] >> 4) & 1) << 5)
+                | (((src[k + 768] >> 4) & 1) << 6)
+                | (((src[k + 896] >> 4) & 1) << 7);
+        }
+        Self { lo, hi }
+    }
+
+    #[inline(always)]
+    fn unpack(&self, dst: &mut [u8; CHUNK]) {
+        for k in 0..128 {
+            let h = self.hi[k];
+            let l0 = self.lo[k];
+            let l1 = self.lo[k + 128];
+            let l2 = self.lo[k + 256];
+            let l3 = self.lo[k + 384];
+            dst[k] = (l0 & 0x0f) | ((h << 4) & 0x10);
+            dst[k + 128] = (l1 & 0x0f) | ((h << 3) & 0x10);
+            dst[k + 256] = (l2 & 0x0f) | ((h << 2) & 0x10);
+            dst[k + 384] = (l3 & 0x0f) | ((h << 1) & 0x10);
+            dst[k + 512] = (l0 >> 4) | (h & 0x10);
+            dst[k + 640] = (l1 >> 4) | ((h >> 1) & 0x10);
+            dst[k + 768] = (l2 >> 4) | ((h >> 2) & 0x10);
+            dst[k + 896] = (l3 >> 4) | ((h >> 3) & 0x10);
+        }
+    }
+}
+
 /// Ranks of the rows that take part.
 pub struct Ranks(Vec<Chunk>);
 
 struct Chunk {
-    /// Row numbers, and by lane the ranks of these rows.
+    /// Row numbers, and by lane the 5-bit packed ranks of these rows.
     rows: Vec<u32>,
-    ranks: Vec<[u8; CHUNK]>,
+    ranks: Vec<PackedLane>,
 }
 
-static ZERO_RANK_CHUNK: [u8; CHUNK] = [0; CHUNK];
-
 impl Chunk {
-    /// The ranks that a table joins. Lane `q` is one of SIDE, on a line whose slope depends on the
-    /// table.
-    fn lanes(&self, table: usize, three_lanes: bool) -> [&[u8; CHUNK]; JOINED] {
+    /// Unpacks the lanes that a table joins into thread-local L1 cache buffers.
+    #[inline(always)]
+    fn unpack_lanes(&self, table: usize, three_lanes: bool, buf: &mut [[u8; CHUNK]; JOINED]) {
         if three_lanes {
-            let l0 = &self.ranks[(table) % SIDE];
-            let l1 = &self.ranks[SIDE + (table + table / SIDE) % SIDE];
-            let l2 = &self.ranks[2 * SIDE + (table + (table / SIDE) * 2 + table / (SIDE * SIDE)) % SIDE];
-            [l0, l1, l2, &ZERO_RANK_CHUNK, &ZERO_RANK_CHUNK]
+            self.ranks[table % SIDE].unpack(&mut buf[0]);
+            self.ranks[SIDE + (table + table / SIDE) % SIDE].unpack(&mut buf[1]);
+            self.ranks[2 * SIDE + (table + (table / SIDE) * 2 + table / (SIDE * SIDE)) % SIDE].unpack(&mut buf[2]);
+            // buf[3] and buf[4] remain zeroed when three_lanes == true
         } else {
-            std::array::from_fn(|q| &self.ranks[q * SIDE + (table + table / SIDE * q) % SIDE])
+            for q in 0..JOINED {
+                self.ranks[q * SIDE + (table + table / SIDE * q) % SIDE].unpack(&mut buf[q]);
+            }
         }
     }
 }
 
 impl Ranks {
-    /// Leaves out all rows but those to `keep`.
+    /// Leaves out all rows but those to `keep`, and repacks surviving chunks densely to actually free RAM.
     pub fn narrow(&mut self, keep: impl Fn(usize) -> bool + Sync, threads: usize) {
+        let num_lanes = self.0.first().map_or(0, |c| c.ranks.len());
+        if num_lanes == 0 {
+            return;
+        }
+        // Filter each chunk in parallel first
         par::rows(&mut self.0, 1, threads, |_, chunks| {
+            let mut tmp = [0u8; CHUNK];
+            let mut out = [0u8; CHUNK];
             for Chunk { rows, ranks } in chunks {
                 let places: Vec<u16> = (0..rows.len()).filter(|&place| keep(rows[place] as usize)).map(|place| place as u16).collect();
                 if places.len() == rows.len() {
                     continue;
                 }
-                for ranks in ranks {
-                    places.iter().enumerate().for_each(|(to, &from)| ranks[to] = ranks[from as usize % CHUNK]);
+                if places.is_empty() {
+                    *rows = Vec::new();
+                    *ranks = Vec::new();
+                    continue;
+                }
+                for packed in ranks.iter_mut() {
+                    packed.unpack(&mut tmp);
+                    out.fill(0);
+                    for (to, &from) in places.iter().enumerate() {
+                        out[to] = tmp[from as usize % CHUNK];
+                    }
+                    *packed = PackedLane::pack(&out);
                 }
                 *rows = places.iter().map(|&place| rows[place as usize]).collect();
             }
         });
+        self.0.retain(|c| !c.rows.is_empty());
+
+        // If average chunk occupancy fell below 55%, compact surviving rows into dense 1024-row chunks to release heap!
+        let total_rows: usize = self.0.iter().map(|c| c.rows.len()).sum();
+        if total_rows == 0 {
+            self.0 = Vec::new();
+            return;
+        }
+        let ideal_chunks = total_rows.div_ceil(CHUNK);
+        if ideal_chunks * 10 < self.0.len() * 6 {
+            let mut flat_rows = Vec::with_capacity(total_rows);
+            // Unpack chunk-by-chunk into dense chunks of 1024 rows
+            let mut src_chunks = std::mem::take(&mut self.0);
+            for c in &src_chunks {
+                flat_rows.extend_from_slice(&c.rows);
+            }
+            let mut new_chunks: Vec<Chunk> = flat_rows
+                .chunks(CHUNK)
+                .map(|r| Chunk {
+                    rows: r.to_vec(),
+                    ranks: Vec::with_capacity(num_lanes),
+                })
+                .collect();
+            drop(flat_rows);
+
+            let mut src_tmp = [0u8; CHUNK];
+            let mut dst_tmp = [0u8; CHUNK];
+            for lane_idx in 0..num_lanes {
+                let mut dst_c = 0usize;
+                let mut dst_off = 0usize;
+                dst_tmp.fill(0);
+                for sc in &src_chunks {
+                    sc.ranks[lane_idx].unpack(&mut src_tmp);
+                    for k in 0..sc.rows.len() {
+                        dst_tmp[dst_off] = src_tmp[k];
+                        dst_off += 1;
+                        if dst_off == CHUNK {
+                            new_chunks[dst_c].ranks.push(PackedLane::pack(&dst_tmp));
+                            dst_c += 1;
+                            dst_off = 0;
+                            dst_tmp.fill(0);
+                        }
+                    }
+                }
+                if dst_off > 0 {
+                    new_chunks[dst_c].ranks.push(PackedLane::pack(&dst_tmp));
+                }
+            }
+            src_chunks.clear();
+            drop(src_chunks);
+            self.0 = new_chunks;
+        }
     }
 }
 
@@ -129,59 +251,108 @@ impl Seeds {
 }
 
 /// The bits of each lane. `wide` bits share a rank, so that sparse rows have small ranks too.
-fn lanes(wide: usize) -> Vec<Vec<u16>> {
+fn lanes_count(wide: usize, count: usize) -> Vec<Vec<u16>> {
     let mut state = 117649u64;
     let mut order: Vec<u16> = Vec::new();
     let size = simd::RANKS * wide;
-    (0..JOINED * SIDE).map(|_| {
-        // Lanes from one shuffle have no common bits.
-        if order.len() < size {
-            order = (0..2048).collect();
-            for last in (1..2048).rev() {
-                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                order.swap(last, (state >> 33) as usize % (last + 1));
+    (0..count)
+        .map(|_| {
+            // Lanes from one shuffle have no common bits.
+            if order.len() < size {
+                order = (0..2048).collect();
+                for last in (1..2048).rev() {
+                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    order.swap(last, (state >> 33) as usize % (last + 1));
+                }
             }
-        }
-        order.split_off(order.len() - size)
-    }).collect()
+            order.split_off(order.len() - size)
+        })
+        .collect()
 }
 
 /// Ranks of all rows. Most have about `typical` ones.
 pub fn ranks(rows: &[[u8; 256]], typical: f64, threads: usize) -> Ranks {
+    ranks_indexed(rows.len(), None, false, false, typical, threads, |i| &rows[i])
+}
+
+/// Zero-copy, active-subset, 5-bit packed `Ranks` builder.
+/// - When `active` is `Some(ids)`, only those rows are transposed and stored.
+/// - When `keep_active_ids` is `true` (used by `join`), `Chunk.rows` keeps global IDs `ids[..]`;
+///   when `false` (used by `alike`), `Chunk.rows` uses dense `0..ids.len()` local IDs so `folds` only allocates `ids.len()`.
+/// - When `three_lanes` is `true`, only `3 * SIDE = 69` lanes (`44.16 B/row`) are computed and stored instead of `115`.
+pub fn ranks_indexed<'a>(
+    count: usize,
+    active: Option<&[u32]>,
+    keep_active_ids: bool,
+    three_lanes: bool,
+    typical: f64,
+    threads: usize,
+    get_row: impl Fn(usize) -> &'a [u8; 256] + Sync,
+) -> Ranks {
     let wide = (200.0 / typical).round().clamp(1.0, 32.0) as usize;
-    let lanes = lanes(wide);
-    let state = || Columns::new(CHUNK / GROUP);
-    Ranks(par::jobs(rows.len().div_ceil(CHUNK), threads, state, |columns, chunk| {
-        let own = chunk * CHUNK..rows.len().min((chunk + 1) * CHUNK);
-        columns.fill(&rows[own.clone()]);
-        let mut ranks = vec![[0; CHUNK]; lanes.len()];
-        for (lane, ranks) in lanes.iter().zip(&mut ranks) {
-            for (group, ranks) in ranks.as_chunks_mut::<GROUP>().0.iter_mut().enumerate() {
-                simd::ranks(&columns.0[group], lane, wide, ranks);
+    let lane_total = if three_lanes { 3 * SIDE } else { JOINED * SIDE };
+    let lanes = lanes_count(wide, lane_total);
+    let n = active.map_or(count, |a| a.len());
+    let state = || (Columns::new(CHUNK / GROUP), Box::new([[0u8; 256]; GROUP]));
+    Ranks(par::jobs(n.div_ceil(CHUNK), threads, state, |(columns, gather), chunk| {
+        let own = chunk * CHUNK..n.min((chunk + 1) * CHUNK);
+        let chunk_len = own.len();
+        for g in 0..columns.0.len() {
+            let start = g * GROUP;
+            if start >= chunk_len {
+                columns.0[g].fill(0);
+            } else {
+                let take = (chunk_len - start).min(GROUP);
+                for r in 0..take {
+                    let src_idx = match active {
+                        Some(ids) => ids[own.start + start + r] as usize,
+                        None => own.start + start + r,
+                    };
+                    gather[r] = *get_row(src_idx);
+                }
+                for r in take..GROUP {
+                    gather[r] = [0u8; 256];
+                }
+                columns.fill_group(g, gather);
             }
         }
-        Chunk { rows: own.map(|row| row as u32).collect(), ranks }
+        let mut raw_rank = [0u8; CHUNK];
+        let mut packed_lanes = Vec::with_capacity(lanes.len());
+        for lane in &lanes {
+            for (group, dst) in raw_rank.as_chunks_mut::<GROUP>().0.iter_mut().enumerate() {
+                simd::ranks(&columns.0[group], lane, wide, dst);
+            }
+            packed_lanes.push(PackedLane::pack(&raw_rank));
+        }
+        let chunk_rows = match (active, keep_active_ids) {
+            (Some(ids), true) => ids[own].to_vec(),
+            _ => (own.start as u32..own.end as u32).collect(),
+        };
+        Chunk {
+            rows: chunk_rows,
+            ranks: packed_lanes,
+        }
     }))
 }
 
-/// Buffers for one table.
+/// Buffers for one table, sized dynamically to actual occupancy instead of pre-allocating `4 * N` bytes per thread.
 struct Work {
-    /// For each row in the table its bucket, and its place in its chunk in the low bits.
+    /// Dynamically holds only rows matching `sum(ranks) < 31` (`~1-6%` of `N`), eliminating `72 * N` bytes across 18 threads.
     entries: Vec<u32>,
-    /// Size of each bucket, up to 255. WAYS counts share the work, because rows that follow each
-    /// other often are in the same bucket.
+    chunk_ends: Vec<usize>,
+    /// Unpacked L1 cache buffer for 5 lanes of the current 1,024-row chunk (`5 KB`).
+    lane_buf: Box<[[u8; CHUNK]; JOINED]>,
+    /// Size of each bucket, up to 255. WAYS counts share the work.
     sizes: Vec<u8>,
     /// Number of each bucket among those kept, from 1, or 0.
     numbers: Vec<u16>,
-    /// Bucket numbers and rows of the entries kept.
-    kept: Vec<[u32; 2]>,
-    /// Rows by kept bucket, and where each bucket ends.
+    /// Rows by kept bucket, and where each bucket ends (`kept: Vec<[u32; 2]>` completely eliminated!).
     rows: Vec<u32>,
     ends: Vec<u32>,
     /// Folds of one bucket, by halves.
     halves: [Vec<Half>; 2],
     mates: Vec<[u32; 2]>,
-    /// Pairs found but not yet stored are the first `found`.
+    /// Pairs found but not yet stored are the first `found` (capped at `MANY = 256K` = `2 MB`/thread).
     pairs: Vec<[u32; 2]>,
     found: usize,
 }
@@ -191,22 +362,108 @@ pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<imp
     seeds_inner(ranks, folds, tables, rule, false, threads)
 }
 
-fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, three_lanes: bool, threads: usize) -> Vec<Seeds> {
-    let state = || Work { entries: vec![0; folds.len() + 64], sizes: vec![0; WAYS * simd::BUCKETS], numbers: vec![0; simd::BUCKETS], kept: Vec::new(), rows: Vec::new(), ends: Vec::new(), halves: Default::default(), mates: Vec::new(), pairs: Vec::new(), found: 0 };
-    par::jobs(tables.len().div_ceil(FEW), threads, state, |work, job| {
-        let mut out = Vec::new();
-        for table in tables.clone().skip(job * FEW).take(FEW) {
-            work.buckets(ranks, table, rule.bucket, three_lanes);
-            let mut first = 0;
-            for bucket in 0..work.ends.len() {
-                let end = work.ends[bucket] as usize;
-                work.mates(first..end, folds, rule, table, &mut out);
-                first = end;
+fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: usize) -> Seeds {
+    if batches.is_empty() {
+        return Seeds { pairs: Vec::new(), ends: vec![0; num_spans] };
+    }
+    if batches.len() == 1 {
+        let b = &batches[0];
+        return Seeds { pairs: b.pairs.clone(), ends: b.ends.clone() };
+    }
+    // Group spans into `<= 4 * threads` coarse chunks so we do ~72 allocations instead of thousands!
+    let group_spans = num_spans.div_ceil((threads * 4).max(1)).max(1);
+    let num_groups = num_spans.div_ceil(group_spans);
+    let parts: Vec<(Vec<u32>, Vec<u32>)> = par::jobs(num_groups, threads, Vec::new, |buf, g| {
+        let s_start = g * group_spans;
+        let s_end = ((g + 1) * group_spans).min(num_spans);
+        let mut g_pairs = Vec::new();
+        let mut g_ends = Vec::with_capacity(s_end - s_start);
+        for s in s_start..s_end {
+            let total: usize = batches.iter().map(|b| b.span(s).len()).sum();
+            if total > 0 {
+                buf.clear();
+                buf.reserve(total);
+                for b in batches {
+                    buf.extend_from_slice(b.span(s));
+                }
+                buf.sort_unstable();
+                buf.dedup();
+                g_pairs.extend_from_slice(buf);
             }
+            g_ends.push(g_pairs.len() as u32);
         }
-        work.store(rule.span, folds.len(), &mut out);
-        out
-    }).into_iter().flatten().collect()
+        (g_pairs, g_ends)
+    });
+    let total_pairs: usize = parts.iter().map(|(p, _)| p.len()).sum();
+    let mut pairs = Vec::with_capacity(total_pairs);
+    let mut ends = Vec::with_capacity(num_spans);
+    for (g_pairs, g_ends) in parts {
+        let base = pairs.len() as u32;
+        pairs.extend_from_slice(&g_pairs);
+        ends.extend(g_ends.into_iter().map(|e| base + e));
+    }
+    Seeds { pairs, ends }
+}
+
+fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, three_lanes: bool, threads: usize) -> Vec<Seeds> {
+    if tables.is_empty() || folds.is_empty() || ranks.0.is_empty() {
+        return Vec::new();
+    }
+    let num_spans = folds.len().div_ceil(rule.span);
+    let compact_threshold = folds.len().saturating_mul(4).max(1 << 20);
+    let mut pending: Vec<Seeds> = Vec::new();
+    let mut wave_start = tables.start;
+
+    while wave_start < tables.end {
+        let wave_end = (wave_start + WAVE_TABLES).min(tables.end);
+        let sub = wave_start..wave_end;
+        let state = || Work {
+            entries: Vec::new(),
+            chunk_ends: Vec::new(),
+            lane_buf: Box::new([[0u8; CHUNK]; JOINED]),
+            sizes: vec![0; WAYS * simd::BUCKETS],
+            numbers: vec![0; simd::BUCKETS],
+            rows: Vec::new(),
+            ends: Vec::new(),
+            halves: Default::default(),
+            mates: Vec::new(),
+            pairs: Vec::new(),
+            found: 0,
+        };
+        let wave_batches: Vec<Seeds> = par::jobs(sub.len().div_ceil(FEW), threads, state, |work, job| {
+            let mut out = Vec::new();
+            for table in sub.clone().skip(job * FEW).take(FEW) {
+                work.buckets(ranks, table, rule.bucket, three_lanes);
+                let mut first = 0;
+                for bucket in 0..work.ends.len() {
+                    let end = work.ends[bucket] as usize;
+                    work.mates(first..end, folds, rule, table, &mut out);
+                    first = end;
+                }
+            }
+            work.store(rule.span, folds.len(), &mut out);
+            out
+        })
+        .into_iter()
+        .flatten()
+        .collect();
+
+        pending.extend(wave_batches);
+        let buffered_pairs: usize = pending.iter().map(|s| s.pairs.len()).sum();
+        if pending.len() > 1 && (wave_end == tables.end || buffered_pairs >= compact_threshold) {
+            let merged = merge_dedup_seeds(&pending, num_spans, threads);
+            pending.clear();
+            pending.push(merged);
+        }
+        wave_start = wave_end;
+    }
+
+    if pending.len() > 1 {
+        let merged = merge_dedup_seeds(&pending, num_spans, threads);
+        pending.clear();
+        pending.push(merged);
+    }
+    pending
 }
 
 /// The place of `i` in its group, and `j`.
@@ -216,21 +473,55 @@ pub fn split(pair: u32, span: usize) -> (usize, usize) {
     ((pair as u64 >> shift) as usize, (pair as u64 & ((1 << shift) - 1)) as usize)
 }
 
-/// Counting sort by span. Pairs in turn use different counts, because those in a row often have the
-/// same span, and a processor is slow to add to a place it has just written.
+/// Counting sort by span + in-place per-span deduplication so duplicate `(i, j)` pairs across the 4 tables
+/// of a job are collapsed immediately before leaving worker scratch.
 fn by_span(found: &[[u32; 2]], rows: usize, span: usize) -> Seeds {
+    let num_spans = rows.div_ceil(span);
+    if found.is_empty() {
+        return Seeds { pairs: Vec::new(), ends: vec![0; num_spans] };
+    }
     let bits = span.ilog2();
-    let mut ends = vec![[0; WAYS]; rows.div_ceil(span)];
-    let found = || found.iter().enumerate().map(|(k, &[i, j])| ((i >> bits) as usize, k % WAYS, i.unbounded_shl(32 - bits) | j));
-    found().for_each(|(span, way, _)| ends[span][way] += 1);
+    let mut ends = vec![[0; WAYS]; num_spans];
+    let found_iter = || found.iter().enumerate().map(|(k, &[i, j])| ((i >> bits) as usize, k % WAYS, i.unbounded_shl(32 - bits) | j));
+    found_iter().for_each(|(s, way, _)| ends[s][way] += 1);
     starts(ends.as_flattened_mut());
-    let mut pairs = vec![0; found().len()];
-    found().for_each(|(span, way, pair)| {
-        let at = &mut ends[span][way];
+    let mut pairs = vec![0u32; found.len()];
+    found_iter().for_each(|(s, way, pair)| {
+        let at = &mut ends[s][way];
         pairs[*at as usize] = pair;
         *at += 1;
     });
-    Seeds { pairs, ends: ends.iter().map(|ends| ends[WAYS - 1]).collect() }
+
+    // Sort and deduplicate each span slice in-place, compacting `pairs` so duplicate seeds vanish immediately!
+    let mut raw_start = 0usize;
+    let mut write_pos = 0usize;
+    let mut compact_ends = Vec::with_capacity(num_spans);
+    for s in 0..num_spans {
+        let raw_end = ends[s][WAYS - 1] as usize;
+        if raw_end > raw_start {
+            let slice = &mut pairs[raw_start..raw_end];
+            slice.sort_unstable();
+            let mut prev = slice[0];
+            let mut uniq = 1usize;
+            for idx in 1..slice.len() {
+                let v = slice[idx];
+                if v != prev {
+                    slice[uniq] = v;
+                    uniq += 1;
+                    prev = v;
+                }
+            }
+            if write_pos != raw_start {
+                pairs.copy_within(raw_start..raw_start + uniq, write_pos);
+            }
+            write_pos += uniq;
+        }
+        compact_ends.push(write_pos as u32);
+        raw_start = raw_end;
+    }
+    pairs.truncate(write_pos);
+    pairs.shrink_to_fit();
+    Seeds { pairs, ends: compact_ends }
 }
 
 /// Turns counts into starts.
@@ -242,26 +533,20 @@ pub fn starts(counts: &mut [u32]) {
 }
 
 impl Work {
-    /// Lists the rows of every bucket with at least `least` entries, in order.
+    /// Lists the rows of every bucket with at least `least` entries, in order, with zero `kept` buffer.
     fn buckets(&mut self, ranks: &Ranks, table: usize, least: u32, three_lanes: bool) {
         self.sizes.fill(0);
-        let mut size = 0;
-        let ends: Vec<usize> = ranks.0.iter().enumerate().map(|(at, chunk)| {
-            // The processor guesses reads inside a lane, but not the way to the next chunk.
-            if let Some(next) = ranks.0.get(at + 1) {
-                next.lanes(table, three_lanes).iter().for_each(|ranks| ranks[..next.rows.len()].chunks(64).for_each(|line| simd::prefetch(&line[0])));
-            }
-            size += self.enter(chunk, table, size, three_lanes);
-            size
-        }).collect();
-        let count = self.number(least);
-        size = 0;
-        let mut first = 0;
-        for (chunk, end) in ranks.0.iter().zip(ends) {
-            size += self.keep(first..end, &chunk.rows, size);
-            first = end;
+        self.entries.clear();
+        self.chunk_ends.clear();
+        if self.chunk_ends.capacity() < ranks.0.len() {
+            self.chunk_ends.reserve(ranks.0.len() - self.chunk_ends.capacity());
         }
-        self.scatter(count, size);
+        for chunk in &ranks.0 {
+            self.enter(chunk, table, three_lanes);
+            self.chunk_ends.push(self.entries.len());
+        }
+        let count = self.number(least);
+        self.scatter_direct(ranks, count);
     }
 
     /// Numbers the buckets with at least `least` entries, and returns the last number.
@@ -273,66 +558,70 @@ impl Work {
         let mut count = 0;
         for (number, &size) in self.numbers.iter_mut().zip(&*sizes) {
             let keep = size as u32 >= least.min(255);
-            // Wraps to 0 at worst for the last bucket.
             count += keep as u32;
             *number = if keep { count as u16 } else { 0 };
         }
         count
     }
 
-    /// Lists the `size` kept rows by bucket.
-    fn scatter(&mut self, count: u32, size: usize) {
+    /// Scatters kept entries directly from `self.entries` into `self.rows` without any intermediate `kept: Vec<[u32; 2]>`.
+    fn scatter_direct(&mut self, ranks: &Ranks, count: u32) {
         self.ends.clear();
         self.ends.resize(count as usize + 1, 0);
-        self.kept[..size].iter().for_each(|entry| self.ends[entry[0] as usize] += 1);
+        if count == 0 {
+            self.rows.clear();
+            return;
+        }
+        let numbers: &[u16; simd::BUCKETS] = self.numbers.as_slice().try_into().unwrap();
+        let mut kept_size = 0usize;
+        for &entry in &self.entries {
+            let num = numbers[(entry >> 16) as usize] as usize;
+            if num > 0 {
+                self.ends[num] += 1;
+                kept_size += 1;
+            }
+        }
         starts(&mut self.ends);
         self.rows.clear();
-        self.rows.resize(size, 0);
-        for &[number, row] in &self.kept[..size] {
-            let at = &mut self.ends[number as usize];
-            self.rows[*at as usize] = row;
-            *at += 1;
+        self.rows.resize(kept_size, 0);
+        let mut first = 0usize;
+        for (chunk, &end) in ranks.0.iter().zip(&self.chunk_ends) {
+            let c_rows = &chunk.rows;
+            for &entry in &self.entries[first..end] {
+                let num = numbers[(entry >> 16) as usize] as usize;
+                if num > 0 {
+                    let at = &mut self.ends[num];
+                    self.rows[*at as usize] = c_rows[(entry & 0xffff) as usize];
+                    *at += 1;
+                }
+            }
+            first = end;
         }
     }
 
-    /// Enters the rows of one chunk whose ranks in the table have a small sum, and returns their number.
-    fn enter(&mut self, chunk: &Chunk, table: usize, start: usize, three_lanes: bool) -> usize {
-        let ranks = chunk.lanes(table, three_lanes).map(|ranks| ranks.as_chunks().0);
+    /// Enters the rows of one chunk whose ranks in the table have a small sum.
+    fn enter(&mut self, chunk: &Chunk, table: usize, three_lanes: bool) {
+        chunk.unpack_lanes(table, three_lanes, &mut self.lane_buf);
+        let ranks: [&[[u8; 64]]; JOINED] = std::array::from_fn(|q| self.lane_buf[q].as_chunks::<64>().0);
         let sizes: &mut [u8; WAYS * simd::BUCKETS] = self.sizes.as_mut_slice().try_into().unwrap();
-        let mut size = 0;
         for w in 0..chunk.rows.len().div_ceil(64) {
             let open = u64::MAX >> (64 - (chunk.rows.len() - w * 64).min(64));
             let mut buckets = [0; 64];
             let mut chosen = open & simd::buckets(std::array::from_fn(|q| &ranks[q][w]), &mut buckets);
             let count = chosen.count_ones() as usize;
-            for entry in &mut self.entries[start + size..][..count] {
+            if count == 0 {
+                continue;
+            }
+            self.entries.reserve(count);
+            for _ in 0..count {
                 let place = chosen.trailing_zeros() as usize % 64;
                 chosen &= chosen.wrapping_sub(1);
                 let bucket = buckets[place];
-                *entry = (bucket as u32) << 16 | (w * 64 + place) as u32;
+                self.entries.push((bucket as u32) << 16 | (w * 64 + place) as u32);
                 let size = &mut sizes[bucket as usize + place % WAYS * simd::BUCKETS];
                 *size = size.saturating_add(1);
             }
-            size += count;
         }
-        size
-    }
-
-    /// Copies the entries in buckets worth reading, and returns their number.
-    fn keep(&mut self, entries: Range<usize>, rows: &[u32], first: usize) -> usize {
-        let entries = &self.entries[entries];
-        if self.kept.len() < first + entries.len() {
-            self.kept.resize(2 * (first + entries.len()), [0; 2]);
-        }
-        let numbers: &[u16; simd::BUCKETS] = self.numbers.as_slice().try_into().unwrap();
-        let kept = &mut self.kept[first..][..entries.len()];
-        let mut size = 0;
-        for &entry in entries {
-            let number = numbers[(entry >> 16) as usize] as u32;
-            kept[size] = [number, rows[(entry & 0xffff) as usize]];
-            size += (number > 0) as usize;
-        }
-        size
     }
 
     /// Adds the pairs of one bucket.
@@ -343,7 +632,9 @@ impl Work {
         }
         for half in &mut self.halves {
             // Seven spare entries, because folds are compared in groups of eight.
-            if half.len() < size + 7 { half.resize(2 * size + 7, [0; 4]) }
+            if half.len() < size + 7 {
+                half.resize(size + size / 4 + 8, [0; 4]);
+            }
         }
         let unalike = size >= CROWD && table >= FIRST;
         let [firsts, seconds] = &mut self.halves;
@@ -353,11 +644,13 @@ impl Work {
         }
         let mut a = 0;
         while a + 1 < size {
-            // First halves decide for many pairs at once, then both for those left.
             let [firsts, seconds] = &self.halves;
             let mut count = 0;
             while a + 1 < size && count < MATES {
-                if self.mates.len() < count + size + 7 { self.mates.resize(2 * (count + size) + 7, [0; 2]) }
+                let max_new = size - a + 7;
+                if self.mates.len() < count + max_new {
+                    self.mates.resize((count + max_new).max(self.mates.len() + self.mates.len() / 2), [0; 2]);
+                }
                 let half = rule.limits.half(self.rows[bucket.start + a] as usize);
                 for at in (a + 1..size).step_by(8) {
                     count += simd::close(&firsts[a], firsts[at..].first_chunk().unwrap(), a as u32, at as u32, size - at, half, self.mates[count..].first_chunk_mut().unwrap());
@@ -366,21 +659,28 @@ impl Work {
             }
             let rows = &self.rows[bucket.clone()];
             let mut end = self.found;
-            if self.pairs.len() < end + count { self.pairs.resize(2 * (end + count), [0; 2]) }
-            for &[a, b] in &self.mates[..count] {
-                let (a, b) = (a as usize, b as usize);
-                let apart = simd::differ(&firsts[a], &firsts[b]) + simd::differ(&seconds[a], &seconds[b]);
-                self.pairs[end] = [rows[a], rows[b]];
-                end += ((apart <= rule.limits.most(rows[a] as usize, rows[b] as usize)) & (rows[b] - rows[a] >= rule.near) & !(unalike & (apart < rule.limits.equal()))) as usize;
+            if self.pairs.len() < end + count {
+                let target = (end + count).max(self.pairs.len() + self.pairs.len() / 2).min(MANY + count + 64);
+                self.pairs.resize(target.max(end + count), [0; 2]);
+            }
+            for &[ma, mb] in &self.mates[..count] {
+                let (ma, mb) = (ma as usize, mb as usize);
+                let apart = simd::differ(&firsts[ma], &firsts[mb]) + simd::differ(&seconds[ma], &seconds[mb]);
+                self.pairs[end] = [rows[ma], rows[mb]];
+                end += ((apart <= rule.limits.most(rows[ma] as usize, rows[mb] as usize)) & (rows[mb] - rows[ma] >= rule.near) & !(unalike & (apart < rule.limits.equal()))) as usize;
             }
             self.found = end;
-            if end > MANY { self.store(rule.span, folds.len(), out) }
+            if end >= MANY {
+                self.store(rule.span, folds.len(), out);
+            }
         }
     }
 
     /// Moves the pairs found to `out`.
     fn store(&mut self, span: usize, rows: usize, out: &mut Vec<Seeds>) {
-        out.push(by_span(&self.pairs[..self.found], rows, span));
-        self.found = 0;
+        if self.found > 0 {
+            out.push(by_span(&self.pairs[..self.found], rows, span));
+            self.found = 0;
+        }
     }
 }

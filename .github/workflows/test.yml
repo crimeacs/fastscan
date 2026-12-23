@@ -5,6 +5,8 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -15,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # AVX2, NEON on Linux, and Windows. macOS has its own job, because its runners are often scarce.
+        # AVX2 on Linux, ARM64 NEON on Linux, and Windows.
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -25,12 +27,15 @@ jobs:
       - run: cargo test --release --locked
 
   macos:
-    runs-on: macos-latest
-    timeout-minutes: 15
+    # `macos-15-intel` avoids GitHub's congested arm64 macOS queue while verifying Darwin POSIX/mmap and
+    # cross-checking `aarch64-apple-darwin` (ARM64 NEON runtime is tested on `ubuntu-24.04-arm` above).
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin && rustup default stable
       - run: cargo test --release --locked
+      - run: cargo check --release --locked --target aarch64-apple-darwin
 
   portable:
     name: portable code, oldest Rust and lints

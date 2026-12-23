@@ -7,6 +7,7 @@ use fastscan::dedup;
 use fastscan::fingerprint;
 use fastscan::join;
 use fastscan::par;
+use fastscan::pmdm;
 use fastscan::search;
 
 use std::io::Write;
@@ -18,9 +19,10 @@ fastscan finds all similar pairs among millions of items without comparing them 
   fastscan clones [PATH...]              repeated code, also with other names and changed lines
   fastscan jscpd [PATH...]               the same with the options of jscpd
   fastscan dedup IN.jsonl [OUT.jsonl]    near-duplicate records in a dataset, or shared with another
+  fastscan pmdm-lint IN.xml...           pre-deposit PubMed / JATS XML carried-over abstract linter
   fastscan hook                          for coding agents: checks each edit for repeated code
 
-The first three explain their options with --help. For fingerprints in files:
+The first four explain their options with --help. For fingerprints in files:
 
   fastscan alike IN.fps OUT.tsv SIMILARITY [THREADS]
   fastscan pairs IN.fp OUT_PREFIX LEAST NEAR [THREADS]
@@ -225,6 +227,9 @@ fn main() {
         }
         (Some("dedup"), _) => {
             dedup::run_cli(&args[2..]);
+        }
+        (Some("pmdm-lint"), _) => {
+            pmdm::run_cli(&args[2..]);
         }
         (Some("hook"), 2) => {
             clones::run_hook();

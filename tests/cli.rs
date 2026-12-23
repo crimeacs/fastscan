@@ -74,6 +74,10 @@ fn mistakes_end_with_a_message() {
         (&["alike", "a.fps"], "wrong number of arguments"),
         (&["pairs", "a.fp", "out", "115", "5"], "whole number of 2,048-bit"),
         (&["fingerprint", "a.fp", "o", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1"], "not a little-endian SAC file"),
+        (&["pmdm-lint"], "no input XML file"),
+        (&["pmdm-lint", "missing.xml"], "no such file or directory"),
+        (&["pmdm-lint", "a.jsonl", "--format", "yaml"], "unknown --format"),
+        (&["pmdm-lint", "a.jsonl", "--unknown"], "unknown option --unknown"),
     ] {
         let (code, out, err) = folder.run(args, "");
         assert_eq!(code, 2, "{args:?}: {err}");
@@ -144,6 +148,42 @@ fn alike_checks_wide_fingerprints() {
     folder.write("in.fps", format!("#FPS1\n{}\ta\n{}\tb\r\n{}\tc\n", rows[0], rows[1], rows[2]));
     let (code, _, err) = folder.run(&["alike", "in.fps", "out.tsv", "0.7", "2"], "");
     assert_eq!((code, folder.read("out.tsv").as_str()), (0, "a\tc\t0.8000\n"), "{err}");
+}
+
+#[test]
+fn pmdm_lint_catches_abstract_carryover() {
+    let folder = Folder::new("pmdm");
+    let shared_abs = "Historical longevity clinics in nineteenth and twentieth century medicine illustrate ethical risks when unproven anti-aging interventions are marketed to older adults without rigorous clinical endpoints or equitable public health oversight.";
+    folder.write(
+        "bad.xml",
+        format!(
+            "<article-set>\
+            <article><front><article-meta><article-id pub-id-type=\"doi\">10.1/a</article-id>\
+            <title-group><article-title>Lessons From the History of Longevity</article-title></title-group>\
+            <contrib-group><contrib><name><surname>olanow</surname></name></contrib></contrib-group>\
+            <abstract><p>{shared_abs}</p></abstract></article-meta></front></article>\
+            <article><front><article-meta><article-id pub-id-type=\"doi\">10.1/b</article-id>\
+            <title-group><article-title>Great Lakes Eutrophication and Respiratory Health Harms</article-title></title-group>\
+            <contrib-group><contrib><name><surname>henderson</surname></name></contrib></contrib-group>\
+            <abstract><p>{shared_abs}</p></abstract></article-meta></front></article>\
+            </article-set>"
+        ),
+    );
+    let (code, out, err) = folder.run(&["pmdm-lint", "bad.xml", "--format=json", "--threads", "2"], "");
+    assert!(code == 1 && err.is_empty() && out.contains("\"ERR_ABSTRACT_CARRYOVER_OR_SWAP\""), "{code} {out} {err}");
+
+    folder.write(
+        "clean.xml",
+        format!(
+            "<article-set>\
+            <article><front><article-meta><article-id pub-id-type=\"doi\">10.1/a</article-id>\
+            <title-group><article-title>Lessons From the History of Longevity</article-title></title-group>\
+            <abstract><p>{shared_abs}</p></abstract></article-meta></front></article>\
+            </article-set>"
+        ),
+    );
+    let (code, out, err) = folder.run(&["pmdm-lint", "clean.xml"], "");
+    assert!(code == 0 && err.is_empty() && out.contains("0 CRITICAL, 0 ERROR, 0 WARNING"), "{code} {out} {err}");
 }
 
 #[cfg(unix)]

@@ -7,6 +7,9 @@ on:
 permissions:
   contents: write
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   versions:
     runs-on: ubuntu-latest
@@ -19,13 +22,14 @@ jobs:
     needs: versions
     name: binary (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15-intel
             target: aarch64-apple-darwin
-          - os: macos-latest
+          - os: macos-15-intel
             target: x86_64-apple-darwin
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
@@ -65,13 +69,30 @@ jobs:
 
   python-wheels:
     needs: versions
-    name: python wheel (${{ matrix.os }})
+    name: python wheel (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # Wheels built on an older Ubuntu also run on older systems.
-        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-latest, windows-latest]
+        include:
+          # Wheels built on an older Ubuntu also run on older systems.
+          - label: ubuntu-x86_64
+            os: ubuntu-22.04
+            args: --release --out dist --interpreter python
+            sdist: true
+          - label: ubuntu-arm64
+            os: ubuntu-22.04-arm
+            args: --release --out dist --interpreter python
+            sdist: false
+          - label: macos-universal2
+            os: macos-15-intel
+            args: --release --out dist --interpreter python --target universal2-apple-darwin
+            sdist: false
+          - label: windows-x86_64
+            os: windows-latest
+            args: --release --out dist --interpreter python
+            sdist: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -79,16 +100,27 @@ jobs:
           python-version: "3.12"
       - name: Install stable Rust toolchain
         run: |
-          rustup toolchain install stable --profile minimal
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            rustup toolchain install stable --profile minimal --target aarch64-apple-darwin x86_64-apple-darwin
+          else
+            rustup toolchain install stable --profile minimal
+          fi
           rustup default stable
       - uses: PyO3/maturin-action@v1
         with:
           working-directory: python
           command: build
-          args: --release --out dist --interpreter python
+          args: ${{ matrix.args }}
+      - name: Build sdist
+        if: matrix.sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          working-directory: python
+          command: sdist
+          args: --out dist
       - uses: actions/upload-artifact@v4
         with:
-          name: wheels-${{ matrix.os }}
+          name: wheels-${{ matrix.label }}
           path: python/dist/*
 
   publish-github-release:

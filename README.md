@@ -13,12 +13,20 @@ nobody was looking for.
 
 ## What it has found
 
-**Papers with the wrong abstract.** Among 3.66 million PubMed records, 6.7 trillion pairs, 38 pairs of different
-papers have the same abstract, because one of them carries the text of the other. A
-[review of gestational diabetes](https://pubmed.ncbi.nlm.nih.gov/38736131/) has an abstract about a skin disease,
-and is indexed under it. [A paper on Australian beetles](https://pubmed.ncbi.nlm.nih.gov/38220691/) describes a
-praying mantis. All 38 were still so when checked against PubMed on 23 December 2026.
-([List](https://gist.github.com/crimeacs/cda14cafc2425663812c3562b72f89d2))
+**Papers with the wrong abstract.** Scanning all 29.03 million abstracted PubMed records, 421.4 trillion pairs, in
+274 seconds out-of-core found 507 live papers displaying another paper's abstract, with 268 of 379 MEDLINE records
+carrying poisoned MeSH headings. A [review of gestational diabetes](https://pubmed.ncbi.nlm.nih.gov/38736131/) has
+an abstract about a skin disease, and is indexed under it; two *American Journal of Managed Care* records
+([40560638](https://pubmed.ncbi.nlm.nih.gov/40560638/) and [38912952](https://pubmed.ncbi.nlm.nih.gov/38912952/))
+were fixed live on PubMed within 26 minutes of our report on 23 December 2026. `fastscan pmdm-lint` catches such
+carry-overs in JATS and PubMed XML before upload. ([Full census](https://gist.github.com/crimeacs/fd9e28beb54977e0046efac8b2983398))
+
+**Uncharacterized proteins and drug unit errors.** Across 533.9 thousand reviewed Swiss-Prot proteins against
+153.65 million unreviewed TrEMBL records (76.3 trillion cross-pairs), it rescued 44,292 dark-matter proteins and
+flagged 304 cross-kingdom genome-sequencing contaminants ([Atlas](https://gist.github.com/crimeacs/706272c41349c4d47a924a2320685335)).
+Across 24.53 million ChEMBL 37 bioactivities (426.6 billion intra-assay pairs in 1.58 s), it isolated 38 whole-assay
+1,000x (`uM <-> nM`) unit inversions, 13,140 unit-clean activity cliffs, and 28 clinical-stage sub-10-nM human
+drug-repurposing leads ([Dossier](https://github.com/crimeacs/clinical-sub10nm-repurposing-28)).
 
 **Bugs in code that was fixed only once.** Where a block has a near-copy, a difference between the two is often a
 fix that one of them never got. Reading such differences led to eight pull requests, which their maintainers have
@@ -78,7 +86,7 @@ Blocks below 50 tokens or 8 lines are not reported, unless you lower `--min-toke
 **GitHub Actions**, with the results in code scanning:
 
 ```yaml
-- uses: crimeacs/fastscan@v0.3.0
+- uses: crimeacs/fastscan@v0.4.0
   id: fastscan
   with:
     path: ./src
@@ -104,6 +112,9 @@ fastscan dedup train.jsonl clean.jsonl --column text --threshold 0.8
 
 # Remove test questions that are also in the training data:
 fastscan dedup eval.jsonl clean-eval.jsonl --against train.jsonl --column prompt --against-column text
+
+# Lint JATS or PubMed XML bundles for carried-over abstracts before PMDM deposit:
+fastscan pmdm-lint issue_bundle.xml --format json
 ```
 
 Takes JSON Lines, or plain text with one text per line. The similarity is the share of common groups of three words,
@@ -148,8 +159,10 @@ for (i, j, _) in alike::alike(&rows, encode::oph_bit_threshold(0.8), 8) {
 }
 ```
 
-`alike::cross` compares two sets, `alike::Index` takes rows one at a time, and `join::join` is for rows in time
-order. `encode` makes rows from text, sets, vectors and other fingerprints.
+`alike::alike_into` and `alike::cross_into` stream matches without allocating a result vector, `alike::alike_file`
+scans multi-million-row sketch files out-of-core via tiled `mmap` (`u64` row indices, bounded RAM), `alike::Index`
+takes rows one at a time, and `join::join` is for rows in time order. `encode` makes rows from text, sets, vectors
+and other fingerprints.
 
 ## How fast
 
@@ -160,6 +173,7 @@ With 8 threads on an Apple M5 Max, for the whole run from file to result, while 
 | Repeated code in SciPy | 0.56 million lines | | 0.7–1.0 s |
 | Repeated code in a Python environment with PyTorch | 5.3 million lines | | 10–15 s |
 | Near-duplicate records, all checked | 1 million records, 731 MB | 500 billion | 1.5–2.3 s |
+| All abstracted papers in PubMed (out-of-core) | 29.0 million | 421.4 trillion | 274 s |
 | Similar molecules in ChEMBL 37 | 2.9 million | 4.2 trillion | 9 s |
 | Repeating moments in a recording | 75 thousand | 2.8 billion | 0.04 s |
 

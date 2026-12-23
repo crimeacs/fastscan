@@ -10,9 +10,12 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 from ._fastscan import (
     FastIndex,
     alike_bytes,
+    alike_file,
+    cross_bytes,
     cross_dedup_texts,
     dedup_texts,
     join_bytes,
+    lint_pmdm_xml,
     oph_sketch,
     scan_code_clones,
 )
@@ -149,6 +152,9 @@ __all__ = [
     "dedup_texts",
     "cross_dedup_texts",
     "alike_bytes",
+    "cross_bytes",
+    "alike_file",
+    "lint_pmdm_xml",
     "join_bytes",
     "oph_sketch",
     "scan_code_clones",

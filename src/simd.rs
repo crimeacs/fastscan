@@ -189,6 +189,12 @@ impl Columns {
         Columns(vec![[0; 2048]; groups])
     }
 
+    /// Transposes one pre-gathered 128-row group into `self.0[group]`.
+    #[inline(always)]
+    pub fn fill_group(&mut self, group: usize, rows: &[[u8; 256]; GROUP]) {
+        turn(rows, &mut self.0[group]);
+    }
+
     /// Takes over `rows`. The columns go on with zeros.
     pub fn fill(&mut self, rows: &[[u8; 256]]) {
         for (g, columns) in self.0.iter_mut().enumerate() {

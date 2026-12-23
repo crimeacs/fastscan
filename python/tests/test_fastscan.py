@@ -1,6 +1,8 @@
 """Run with `python -m unittest discover python/tests` after installing the package."""
 
+import os
 import random
+import tempfile
 import unittest
 
 import fastscan
@@ -87,6 +89,46 @@ class Fingerprints(unittest.TestCase):
             self.assertTrue(all(abs(got[pair] - want[pair]) < 1e-6 for pair in want))
             clusters = fastscan.butina_cluster(packed, cutoff=0.7)
             self.assertEqual(sorted(i for cluster in clusters for i in cluster), list(range(300)))
+
+    def test_cross_bytes_and_alike_file_and_pmdm(self):
+        rng = numpy.random.default_rng(7)
+        rows = (rng.random((200, 2048)) < 0.05).astype(numpy.uint8)
+        rows[100:] = rows[:100]
+        packed = numpy.packbits(rows, axis=1).tobytes()
+
+        cross_hits = fastscan.cross_bytes(packed[: 50 * 256], packed[100 * 256 : 150 * 256], similarity=0.95)
+        self.assertEqual(sorted((q, c) for q, c, _ in cross_hits), [(i, i) for i in range(50)])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fp_path = os.path.join(tmp, "rows.fp")
+            with open(fp_path, "wb") as f:
+                f.write(packed)
+            in_mem = sorted((i, j) for i, j, _ in fastscan.alike_bytes(packed, row_bytes=256, similarity=0.95))
+            on_disk = sorted((i, j) for i, j, _ in fastscan.alike_file(fp_path, tile_rows=64, similarity=0.95))
+            self.assertEqual(on_disk, in_mem)
+
+            xml_path = os.path.join(tmp, "jats.xml")
+            shared_abs = (
+                "Historical longevity clinics in nineteenth and twentieth century medicine illustrate ethical risks "
+                "when unproven anti-aging interventions are marketed to older adults without clinical endpoints."
+            )
+            with open(xml_path, "w", encoding="utf-8") as f:
+                f.write(
+                    f"<article-set>"
+                    f"<article><front><article-meta><article-id pub-id-type=\"doi\">10.1/a</article-id>"
+                    f"<title-group><article-title>Lessons From History of Longevity</article-title></title-group>"
+                    f"<contrib-group><contrib><name><surname>olanow</surname></name></contrib></contrib-group>"
+                    f"<abstract><p>{shared_abs}</p></abstract></article-meta></front></article>"
+                    f"<article><front><article-meta><article-id pub-id-type=\"doi\">10.1/b</article-id>"
+                    f"<title-group><article-title>Great Lakes Eutrophication and Respiratory Harms</article-title></title-group>"
+                    f"<contrib-group><contrib><name><surname>henderson</surname></name></contrib></contrib-group>"
+                    f"<abstract><p>{shared_abs}</p></abstract></article-meta></front></article>"
+                    f"</article-set>"
+                )
+            findings = fastscan.lint_pmdm_xml([xml_path], threshold=0.75)
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0][0], "CRITICAL")
+            self.assertEqual(findings[0][1], "ERR_ABSTRACT_CARRYOVER_OR_SWAP")
 
 
 if __name__ == "__main__":

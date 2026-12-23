@@ -1,8 +1,10 @@
 //! Finds all similar pairs among millions of items without comparing them all.
 //!
-//! Items are rows of 2,048 bits. [`alike::alike`] takes rows in any order, [`alike::cross`] compares two
-//! sets, [`alike::Index`] takes rows one at a time, and [`join::join`] is for rows in time order. The
-//! functions in [`encode`] turn text, sets, vectors and other fingerprints into rows.
+//! Items are rows of 2,048 bits. [`alike::alike`] and [`alike::alike_into`] take rows in any order,
+//! [`alike::alike_file`] scans multi-million-row sketch files out-of-core in bounded RAM,
+//! [`alike::cross`] and [`alike::cross_into`] compare two sets without copying inputs, [`alike::Index`]
+//! takes rows one at a time, and [`join::join`] is for rows in time order. The functions in [`encode`]
+//! turn text, sets, vectors and other fingerprints into rows.
 //!
 //! ```
 //! use fastscan::{alike, encode};
@@ -30,6 +32,7 @@ pub mod ignore;
 pub mod join;
 pub mod json;
 pub mod par;
+pub mod pmdm;
 pub mod search;
 pub mod seeds;
 pub mod simd;

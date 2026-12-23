@@ -1,7 +1,8 @@
-use fastscan::{alike, clones, dedup, encode, join, par, simd};
-use pyo3::exceptions::PyValueError;
+use fastscan::{alike, clones, dedup, encode, join, par, pmdm, simd};
+use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use std::borrow::Cow;
+use std::path::Path;
 
 fn check_part(value: f64, name: &str) -> PyResult<()> {
     if value > 0.0 && value <= 1.0 { Ok(()) } else { Err(PyValueError::new_err(format!("{name} must be above 0 and at most 1, not {value}"))) }
@@ -104,6 +105,62 @@ fn alike_bytes(py: Python<'_>, data: &[u8], row_bytes: usize, similarity: f64, t
 }
 
 #[pyfunction]
+#[pyo3(signature = (queries, corpus, similarity=0.8, threads=0))]
+fn cross_bytes(py: Python<'_>, queries: &[u8], corpus: &[u8], similarity: f64, threads: usize) -> PyResult<Vec<(u32, u32, f32)>> {
+    if !queries.len().is_multiple_of(256) || !corpus.len().is_multiple_of(256) {
+        return Err(PyValueError::new_err("queries and corpus lengths must be multiples of 256 bytes"));
+    }
+    check_part(similarity, "similarity")?;
+    Ok(py.allow_threads(|| alike::cross(queries, corpus, similarity, par::threads(threads))))
+}
+
+#[pyfunction]
+#[pyo3(signature = (path, tile_rows=524288, similarity=0.8, threads=0))]
+fn alike_file(py: Python<'_>, path: &str, tile_rows: usize, similarity: f64, threads: usize) -> PyResult<Vec<(u64, u64, f32)>> {
+    if tile_rows < 64 {
+        return Err(PyValueError::new_err("tile_rows must be at least 64"));
+    }
+    check_part(similarity, "similarity")?;
+    py.allow_threads(|| {
+        let mut out = Vec::new();
+        alike::alike_file(Path::new(path), tile_rows, similarity, par::threads(threads), |i, j, s| out.push((i, j, s)))
+            .map_err(|e| PyIOError::new_err(e.to_string()))?;
+        Ok(out)
+    })
+}
+
+#[pyfunction]
+#[pyo3(signature = (paths, threshold=0.75, threads=0))]
+fn lint_pmdm_xml(
+    py: Python<'_>,
+    paths: Vec<String>,
+    threshold: f64,
+    threads: usize,
+) -> PyResult<Vec<(String, String, String, String, f64, f64, String, String)>> {
+    check_part(threshold, "threshold")?;
+    py.allow_threads(|| {
+        let rep = pmdm::lint_paths(&paths, threshold, None, par::threads(threads))
+            .map_err(|e| PyIOError::new_err(e.to_string()))?;
+        Ok(rep
+            .findings
+            .into_iter()
+            .map(|f| {
+                (
+                    f.severity.as_str().to_string(),
+                    f.rule_id.to_string(),
+                    f.record_a_id,
+                    f.record_b_id,
+                    f.exact_3gram_jaccard,
+                    f.title_word_jaccard,
+                    f.summary,
+                    f.remediation,
+                )
+            })
+            .collect())
+    })
+}
+
+#[pyfunction]
 #[pyo3(signature = (data, least=115, near=5, threads=0))]
 fn join_bytes(py: Python<'_>, data: &[u8], least: u32, near: u32, threads: usize) -> PyResult<Vec<(u32, u32, u32)>> {
     if !data.len().is_multiple_of(256) {
@@ -166,6 +223,9 @@ fn _fastscan(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(dedup_texts, m)?)?;
     m.add_function(wrap_pyfunction!(cross_dedup_texts, m)?)?;
     m.add_function(wrap_pyfunction!(alike_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(cross_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(alike_file, m)?)?;
+    m.add_function(wrap_pyfunction!(lint_pmdm_xml, m)?)?;
     m.add_function(wrap_pyfunction!(join_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(oph_sketch, m)?)?;
     m.add_function(wrap_pyfunction!(oph_set, m)?)?;
