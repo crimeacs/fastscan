@@ -9,7 +9,7 @@ license = "Apache-2.0"
 repository = "https://github.com/crimeacs/fastscan"
 keywords = ["deduplication", "code-clones", "minhash", "similarity", "cheminformatics"]
 categories = ["command-line-utilities", "development-tools", "algorithms", "science"]
-exclude = ["eval", "bench", ".github", "python", "npm", "integrations", "viz", "install.sh", "action.yml"]
+exclude = ["eval", "bench", ".github", "python", "npm", "integrations", "viz", "docs/assets", "install.sh", "action.yml"]
 publish = true
 
 [lib]

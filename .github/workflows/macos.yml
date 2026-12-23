@@ -1,0 +1,25 @@
+name: macos
+# Apart from test.yml, because GitHub cancels a job that gets no macOS machine within 15 minutes, whatever
+# `timeout-minutes` says, and that made the whole test run fail. macos-retry.yml tries such a run again.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal --target x86_64-apple-darwin && rustup default stable
+      - run: cargo test --release --locked
+      - run: cargo check --release --locked --target x86_64-apple-darwin
