@@ -1,5 +1,11 @@
 # fastscan
 
+[![Crates.io](https://img.shields.io/crates/v/fastscan-cli.svg)](https://crates.io/crates/fastscan-cli)
+[![PyPI](https://img.shields.io/pypi/v/fastscan.svg)](https://pypi.org/project/fastscan/)
+[![npm](https://img.shields.io/npm/v/fastscan-clones.svg)](https://www.npmjs.com/package/fastscan-clones)
+[![Release](https://img.shields.io/github/v/release/crimeacs/fastscan)](https://github.com/crimeacs/fastscan/releases/tag/v0.2.0)
+[![CI](https://github.com/crimeacs/fastscan/actions/workflows/test.yml/badge.svg)](https://github.com/crimeacs/fastscan/actions/workflows/test.yml)
+
 **Finds every near-duplicate across millions of lines of code, documents, molecules, or recordings—in milliseconds.**
 
 `fastscan` is a zero-dependency Rust engine (`ARM64 NEON` + `x86_64 AVX2`) that turns code blocks, text documents, vector embeddings, molecules, and continuous signals into sparse 2,048-bit (`256-byte`) fingerprints and finds all similar pairs without comparing them all.
@@ -24,8 +30,8 @@ Measured on an Apple Silicon laptop (8 threads, 100% verified pairs):
 # macOS & Linux static binary:
 curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/main/install.sh | sh
 
-# Rust / Cargo (zero crate dependencies, compiles in ~12s):
-cargo install --git https://github.com/crimeacs/fastscan --locked
+# Rust / Cargo (live on crates.io, zero crate dependencies, compiles in ~12s):
+cargo install fastscan-cli
 
 # Python 3.9–3.14+ (zero-copy PyO3 abi3 wheels on PyPI):
 pip install fastscan
