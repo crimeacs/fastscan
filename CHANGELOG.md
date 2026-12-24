@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- `fastscan vast` and `vast::vast_file` find all similar pairs among billions of rows in a file, and `vast::vast` does so
+  in memory. Keys get longer as the rows get more, so the work per row hardly grows. A billion rows took 212 s and 2.6 GB
+  of memory on an Apple M5 Max, with 174 GB of temporary files. `bench/scale` has the program that measured this.
+
 ### Fixed
 
 - `fastscan dedup --against` compared the records within each file too, and then threw those pairs away. It now compares

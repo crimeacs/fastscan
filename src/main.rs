@@ -13,6 +13,7 @@ use fastscan::pmdm;
 use fastscan::quant;
 use fastscan::search;
 use fastscan::studio;
+use fastscan::vast;
 
 use std::io::Write;
 use std::time::Instant;
@@ -46,6 +47,8 @@ The first four explain their options with --help. On recordings and other signal
 For fingerprints in files:
 
   fastscan alike IN.fps OUT.tsv SIMILARITY [THREADS]
+  fastscan vast IN.fp OUT.tsv SIMILARITY [THREADS] [SCRATCH_DIR]
+                                         like alike, for billions of rows of 256 bytes in a file
   fastscan pairs IN.fp OUT_PREFIX LEAST NEAR [THREADS]
   fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS
   fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]";
@@ -212,6 +215,25 @@ fn main() {
                 start.elapsed().as_secs_f64()
             );
         }
+        (Some("vast"), 5..=7) => {
+            let least = real(4);
+            cli::check_part(least, "the similarity");
+            let size = std::fs::metadata(&args[2]).or_fail(format_args!("cannot read {}", args[2])).len();
+            if !size.is_multiple_of(256) {
+                fail(format_args!("{}: the size is not a whole number of rows of 256 bytes", args[2]));
+            }
+            // Next to the result by default, because the directory for temporary files may be small.
+            let beside = std::path::Path::new(&args[3]).parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(".".as_ref());
+            let scratch = args.get(6).map_or(beside, |path| path.as_ref());
+            let p = vast::Params { least, recall: 0.98, threads: threads(5), memory: 4 << 30 };
+            let mut file = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&args[3]).or_fail(format_args!("cannot write {}", args[3])));
+            let stats = vast::vast_file(args[2].as_ref(), scratch, &p, |i, j, similarity| {
+                writeln!(file, "{i}\t{j}\t{similarity:.4}").or_fail("cannot write the result");
+            })
+            .or_fail("cannot search");
+            file.flush().or_fail("cannot write the result");
+            println!("n={} pairs={} written={} total={:.3}", stats.rows, stats.pairs, stats.written, start.elapsed().as_secs_f64());
+        }
         (Some("search"), 11 | 12) => {
             let data = cli::read(&args[2]);
             let p = search::Params {
@@ -293,7 +315,7 @@ fn main() {
         (Some("hook"), 2) => {
             clones::run_hook();
         }
-        (Some(command @ ("fingerprint" | "pairs" | "alike" | "search" | "discover" | "studio" | "mars" | "mars-density")), _) => {
+        (Some(command @ ("fingerprint" | "pairs" | "alike" | "vast" | "search" | "discover" | "studio" | "mars" | "mars-density")), _) => {
             fail(format_args!("wrong number of arguments for {command}\n\n{USAGE}"));
         }
         (Some(command), _) => {
