@@ -172,6 +172,15 @@ For fingerprints in any order, such as those of molecules in a [chemfp FPS file]
 fastscan alike chembl.fps pairs.tsv 0.8
 ```
 
+For more than a few million rows, `vast` takes much less work. It reads a file of rows of 256 bytes, and writes the
+numbers of the rows, from 0:
+
+```sh
+fastscan vast rows.fp pairs.tsv 0.8
+```
+
+It needs up to 190 bytes of temporary space per row at a similarity of 0.8, next to the result unless told otherwise.
+
 ## From Rust
 
 ```rust
@@ -185,7 +194,7 @@ for (i, j, _) in alike::alike(&rows, encode::oph_bit_threshold(0.8), 8) {
 
 `alike::alike_into` and `alike::cross_into` stream matches without allocating a result vector, `alike::alike_file`
 scans multi-million-row sketch files out-of-core via tiled `mmap` (`u64` row indices, bounded RAM), `alike::Index`
-takes rows one at a time, and `join::join` is for rows in time order. `encode` makes rows from text, sets, vectors
+takes rows one at a time, `vast::vast_file` is for up to billions of rows, and `join::join` is for rows in time order. `encode` makes rows from text, sets, vectors
 and other fingerprints.
 
 ## How fast

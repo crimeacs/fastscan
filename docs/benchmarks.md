@@ -32,6 +32,32 @@ Version 0.2.0 trusted the fingerprints unless told to `--verify`. On the million
 which 3,684 have no chain of pairs at the threshold to an earlier record. `--estimate` still does this, and takes about
 0.3 s less.
 
+## Up to two billion rows
+
+`fastscan vast` at a similarity of 0.8, with 14 to 16 threads on an Apple M5 Max with 36 GB of memory and other work.
+The first 29 million rows are abstracts in PubMed. The others are made up: joined from parts of these, and 1 in 100 a
+changed copy of an earlier row. No real collection of a billion rows was tried.
+
+| Rows | Time | Memory | Temporary files | Cycles per row | Planted pairs found | Those from 0.80 to 0.85 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 29 million | 6.4 s | 1.4 GB | 3.7 GB | 5,300 | | |
+| 100 million | 25 s | 1.2 GB | 16 GB | 5,500 | 99.77% | 99.1% |
+| 1 billion | 212 s | 2.6 GB | 174 GB | 5,400 | 99.77% | 99.1% |
+| 2 billion | 656 s | 3.5 GB | 368 GB | 6,100 | 99.77% | 99.1% |
+
+600 random rows compared with all of the billion had 9 similar pairs, and all 9 had been found.
+
+Billions of cycles for the same rows in memory:
+
+| Rows | Similarity | `alike` | `vast` |
+|---|---:|---:|---:|
+| 16 million abstracts | 0.8 | 529 | 78 |
+| 2.9 million molecules | 0.8 | 95 | 54 |
+| 1 million molecules | 0.6 | 281 | 102 |
+| 100 thousand rows with half of the bits set | 0.8 | 35.7 | 5.0 |
+
+Below one or two million abstracts, `alike` takes less.
+
 ## Comparisons of methods
 
 These are from the time of version 0.2.0, and were not repeated since. They compare **methods**: apart from FAISS, FAST

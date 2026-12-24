@@ -72,6 +72,8 @@ fn mistakes_end_with_a_message() {
         (&["clones", ".", "--reporters", "html"], "unknown reporter 'html'"),
         (&["alike", "a.fps", "out", "0.8"], "line 2"),
         (&["alike", "a.fps"], "wrong number of arguments"),
+        (&["vast", "a.fp", "out", "0.8"], "whole number of rows"),
+        (&["vast", "missing.fp", "out", "0.8"], "cannot read missing.fp"),
         (&["pairs", "a.fp", "out", "115", "5"], "whole number of 2,048-bit"),
         (&["fingerprint", "a.fp", "o", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1"], "not a little-endian SAC file"),
         (&["pmdm-lint"], "no input XML file"),
@@ -148,6 +150,24 @@ fn alike_checks_wide_fingerprints() {
     folder.write("in.fps", format!("#FPS1\n{}\ta\n{}\tb\r\n{}\tc\n", rows[0], rows[1], rows[2]));
     let (code, _, err) = folder.run(&["alike", "in.fps", "out.tsv", "0.7", "2"], "");
     assert_eq!((code, folder.read("out.tsv").as_str()), (0, "a\tc\t0.8000\n"), "{err}");
+}
+
+#[test]
+fn vast_finds_pairs_and_leaves_no_files() {
+    let folder = Folder::new("vast");
+    let row = |bits: std::ops::Range<usize>| {
+        let mut bytes = [0u8; 256];
+        bits.for_each(|bit| bytes[bit * 7 % 2048 / 8] |= 1 << (bit * 7 % 8));
+        bytes
+    };
+    folder.write("in.fp", [row(0..100), row(900..1000), row(0..100), row(0..99)].concat());
+    let (code, out, err) = folder.run(&["vast", "in.fp", "out.tsv", "0.95", "2"], "");
+    let text = folder.read("out.tsv");
+    let mut lines: Vec<&str> = text.lines().collect();
+    lines.sort_unstable();
+    assert_eq!((code, lines), (0, vec!["0\t2\t1.0000", "0\t3\t0.9900", "2\t3\t0.9900"]), "{err}");
+    assert!(out.contains("n=4 pairs=3"), "{out}");
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2);
 }
 
 #[test]
