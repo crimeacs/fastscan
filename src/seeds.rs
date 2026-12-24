@@ -369,7 +369,7 @@ pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<imp
     seeds_inner(ranks, folds, tables, rule, false, threads)
 }
 
-fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: usize) -> Seeds {
+pub(crate) fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: usize) -> Seeds {
     if batches.is_empty() {
         return Seeds { pairs: Vec::new(), ends: vec![0; num_spans] };
     }

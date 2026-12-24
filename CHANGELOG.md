@@ -7,6 +7,16 @@
 - `fastscan vast` and `vast::vast_file` find all similar pairs among billions of rows in a file, and `vast::vast` does so
   in memory. Keys get longer as the rows get more, so the work per row hardly grows. A billion rows took 212 s and 2.6 GB
   of memory on an Apple M5 Max, with 174 GB of temporary files. `bench/scale` has the program that measured this.
+- `fastscan alike --early-stop`, `alike::alike_early` and `alike_bytes(early_stop=True)` in Python stop once about 99.9%
+  of the pairs are found, by an estimate from two sets of tables that agree. 576,073 proteins at a similarity of 0.7 take
+  3.3 billion cycles, from 8.0, and keep 99.95% of the pairs. 600,000 molecules at 0.8 take 7.9, from 11.1, and keep
+  99.96%. With few pairs it does not stop early. The missing pairs are mostly close to the limit.
+
+### Changed
+
+- `alike` takes the largest row into account in its first filter. Where rows have equal numbers of ones, as codes of vectors
+  do, this rejects most candidates earlier: 172,032 rows of neuron weights at 0.4 take 3.4 billion cycles, from 6.0, and
+  151,669 token embeddings 27.6, from 33.9. The pairs were the same on all seven datasets tried.
 
 ### Fixed
 

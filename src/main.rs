@@ -46,7 +46,8 @@ The first four explain their options with --help. On recordings and other signal
 
 For fingerprints in files:
 
-  fastscan alike IN.fps OUT.tsv SIMILARITY [THREADS]
+  fastscan alike IN.fps OUT.tsv SIMILARITY [THREADS] [--early-stop]
+                                         --early-stop: faster, may miss about 0.1% more of the pairs
   fastscan vast IN.fp OUT.tsv SIMILARITY [THREADS] [SCRATCH_DIR]
                                          like alike, for billions of rows of 256 bytes in a file
   fastscan pairs IN.fp OUT_PREFIX LEAST NEAR [THREADS]
@@ -123,7 +124,12 @@ fn stop_on_closed_pipe() {}
 
 fn main() {
     stop_on_closed_pipe();
-    let args: Vec<String> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
+    let mut args: Vec<String> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
+    let before = args.len();
+    if args.get(1).is_some_and(|command| command == "alike") {
+        args.retain(|arg| arg != "--early-stop");
+    }
+    let early = args.len() < before;
     let real = |i: usize| cli::number::<f64>(&args[i], &format!("argument {}", i - 1));
     let whole = |i: usize| cli::number::<usize>(&args[i], &format!("argument {}", i - 1));
     // The number of threads, which may be left out.
@@ -199,7 +205,8 @@ fn main() {
             cli::check_part(least, "the similarity");
             let (names, rows, width) = read_fps(&args[2]);
             let read = start.elapsed().as_secs_f64();
-            let mut found = alike::alike_wide(&rows, width, least, threads(5));
+            let search = if early { alike::alike_early } else { alike::alike_wide };
+            let mut found = search(&rows, width, least, threads(5));
             let searched = start.elapsed().as_secs_f64();
             found.sort_unstable_by_key(|pair| (pair.0, pair.1));
             let mut file = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&args[3]).or_fail(format_args!("cannot write {}", args[3])));

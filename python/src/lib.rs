@@ -95,13 +95,21 @@ fn cross_dedup_texts(
 }
 
 #[pyfunction]
-#[pyo3(signature = (data, row_bytes=256, similarity=0.8, threads=0))]
-fn alike_bytes(py: Python<'_>, data: &[u8], row_bytes: usize, similarity: f64, threads: usize) -> PyResult<Vec<(u32, u32, f32)>> {
+#[pyo3(signature = (data, row_bytes=256, similarity=0.8, threads=0, early_stop=false))]
+fn alike_bytes(
+    py: Python<'_>,
+    data: &[u8],
+    row_bytes: usize,
+    similarity: f64,
+    threads: usize,
+    early_stop: bool,
+) -> PyResult<Vec<(u32, u32, f32)>> {
     if row_bytes == 0 || !data.len().is_multiple_of(row_bytes) {
         return Err(PyValueError::new_err("data length must be a multiple of row_bytes"));
     }
     check_part(similarity, "similarity")?;
-    Ok(py.allow_threads(|| alike::alike_wide(data, row_bytes, similarity, par::threads(threads))))
+    let search = if early_stop { alike::alike_early } else { alike::alike_wide };
+    Ok(py.allow_threads(|| search(data, row_bytes, similarity, par::threads(threads))))
 }
 
 #[pyfunction]
