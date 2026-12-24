@@ -181,6 +181,22 @@ fastscan vast rows.fp pairs.tsv 0.8
 
 It needs up to 190 bytes of temporary space per row at a similarity of 0.8, next to the result unless told otherwise.
 
+## Proteins
+
+```sh
+fastscan proteins proteins.fasta clusters.tsv --representatives representatives.fasta
+```
+
+Puts proteins that are at least 90% identical in clusters. Each line of `clusters.tsv` has a representative and a
+member. Identity counts changed letters over the whole length of both proteins, so a fragment is not a member of the
+cluster of its whole protein, as it can be in other programs. `--identity` takes 0.9 to 1.
+
+On 16 million proteins of TrEMBL it took 5.7 times fewer cycles than DIAMOND and 19 times fewer than the default of
+MMseqs2, and found as many true pairs as the latter ([numbers](docs/benchmarks.md#sixteen-million-proteins)).
+
+It keeps all similar pairs in memory, and its work grows almost with the square of the number of proteins. It is for up
+to some tens of millions of them; for hundreds of millions, use MMseqs2 or DIAMOND.
+
 ## From Rust
 
 ```rust

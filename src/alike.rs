@@ -588,7 +588,7 @@ fn cross_find_indexed(
 }
 
 #[cfg(unix)]
-mod tile_view {
+pub(crate) mod tile_view {
     use std::fs::File;
     use std::io;
     use std::os::fd::AsRawFd;
@@ -646,7 +646,7 @@ mod tile_view {
 }
 
 #[cfg(not(unix))]
-mod tile_view {
+pub(crate) mod tile_view {
     use std::fs::File;
     use std::io::{self, Read, Seek, SeekFrom};
 

@@ -37,6 +37,7 @@ pub mod mars;
 pub mod mseed;
 pub mod par;
 pub mod pmdm;
+pub mod proteins;
 pub mod quant;
 pub mod search;
 pub mod seeds;

@@ -58,6 +58,29 @@ Billions of cycles for the same rows in memory:
 
 Below one or two million abstracts, `alike` takes less.
 
+## Sixteen million proteins
+
+`fastscan proteins` at 90% identity against the clustering commands of [DIAMOND](https://github.com/bbuchfink/diamond)
+2.2.9 and [MMseqs2](https://github.com/soedinglab/MMseqs2) 20: 16,003,086 random proteins of TrEMBL 2026_04, 8 threads,
+10 GB allowed to the others, on an Apple M5 Max with other work. One run each. The settings of fastscan were chosen on
+another sample, and what would count as a success was written down before this one was searched.
+
+| Program | Billions of cycles | Memory | True pairs in one cluster | Those from 90 to 95% |
+|---|---:|---:|---:|---:|
+| `fastscan proteins` | 2,135 | 4.2 GB | 93% | 91% |
+| DIAMOND `linclust` | 12,192 | 9.6 GB | 69% | 58% |
+| MMseqs2 `linclust`, version 1 | 12,990 | 16.8 GB | 63% | 52% |
+| MMseqs2 `linclust`, version 2, the default | 41,029 | 11.7 GB | 89% | 85% |
+
+- The true pairs are 1,881, from comparing 1,000 random proteins with all others by edit distance. The 4 points between
+  fastscan and the default of MMseqs2 are within chance (95% interval −2 to 10).
+- A true pair has 90% identity over the whole length of both proteins, as fastscan counts it. The others ask for 90% in
+  the aligned part and for 80% coverage, so this measure favours fastscan.
+- fastscan's cycles include reading the FASTA file and writing the names; making the databases of the others is left out.
+  With the original names of TrEMBL instead of short numbers, fastscan took 2,386.
+- The lead shrinks with size. On the first sample it was 19 times against DIAMOND at 1 million proteins, 13 at 4 million
+  and 5.5 at 16 million. If this goes on, it ends somewhere above 100 million.
+
 ## Comparisons of methods
 
 These are from the time of version 0.2.0, and were not repeated since. They compare **methods**: apart from FAISS, FAST

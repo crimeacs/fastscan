@@ -7,6 +7,8 @@
 - `fastscan vast` and `vast::vast_file` find all similar pairs among billions of rows in a file, and `vast::vast` does so
   in memory. Keys get longer as the rows get more, so the work per row hardly grows. A billion rows took 212 s and 2.6 GB
   of memory on an Apple M5 Max, with 174 GB of temporary files. `bench/scale` has the program that measured this.
+- `fastscan proteins` and `proteins::cluster` put the proteins of a FASTA file in clusters with at least 90% identity. Every
+  member is compared letter by letter with its representative.
 
 ### Fixed
 

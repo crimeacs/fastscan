@@ -309,7 +309,7 @@ pub fn run_dedup(cfg: &DedupConfig) -> Result<DedupSummary, String> {
 
 /// Writes a whole file, or the standard output for `-`. An existing file is replaced only once the new
 /// one is complete, because it may be the input.
-fn write_to(path: &str, fill: impl FnOnce(&mut dyn Write) -> std::io::Result<()>) -> Result<(), String> {
+pub(crate) fn write_to(path: &str, fill: impl FnOnce(&mut dyn Write) -> std::io::Result<()>) -> Result<(), String> {
     let write = || -> std::io::Result<()> {
         if path == "-" {
             let mut out = BufWriter::with_capacity(1 << 20, std::io::stdout().lock());
