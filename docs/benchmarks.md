@@ -81,6 +81,42 @@ another sample, and what would count as a success was written down before this o
 - The lead shrinks with size. On the first sample it was 19 times against DIAMOND at 1 million proteins, 13 at 4 million
   and 5.5 at 16 million. If this goes on, it ends somewhere above 100 million.
 
+### Limits of the protein search
+
+**Pairs just above 90% are missed more often.** Made-up pairs of random proteins, 5,000 for each number, with letters
+replaced at random places, which is the hardest case: nearly every change spoils three groups of letters. Share found:
+
+| Length | 90% identity | 91% | 92% | 93% | 95% |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 68% | 85% | 96% | 99% | 100% |
+| 350 to 400 | 81% | 95% | 99% | 100% | 100% |
+| 1,000 | 90% | 97% | 99% | 100% | 100% |
+
+At 90%, 54% are found at a length of 20 and 63% at 60. In real proteins the changes lie closer together, and the pairs
+of the table above from 90 to 95% were found in 91% of cases. Whoever needs all pairs at 90% should use an exact method.
+
+**Large families of near copies are slow.** All pairs in a family are compared, so twice the members take four times
+the work. One family of made-up proteins with 1,200 letters, 8 threads:
+
+| Members | Time | Memory |
+|---:|---:|---:|
+| 2,500 | 6 s | 0.1 GB |
+| 5,000 | 24 s | 0.4 GB |
+| 10,000 | 99 s | 1.3 GB |
+| 20,000 | 333 s | 5.0 GB |
+
+About 45,000 different proteins that are all alike have the billion pairs at which it stops by default
+(`--most-pairs`). Collections with many variants of one protein, such as those of a virus under surveillance, are not
+for this command. Exact copies cost little, because each is looked at once.
+
+**Size.** The largest run had 16 million proteins. There, four times the proteins took 13 times the cycles, against 5 to
+6 times for the other programs. All of TrEMBL, 154 million, was not tried, and its pairs would not fit in 36 GB.
+
+**Meaning of a cluster.** Every member has the asked identity with its representative, but two members may have less
+with each other, down to about 80%. A fragment does not join its whole protein. Letters such as X and U count as
+ordinary letters, and regions of low complexity are not masked. Identity below 90% is refused, as the search was not
+measured there.
+
 ## Comparisons of methods
 
 These are from the time of version 0.2.0, and were not repeated since. They compare **methods**: apart from FAISS, FAST

@@ -1,4 +1,4 @@
-//! Clusters of similar proteins, for up to some tens of millions of them in memory.
+//! Clusters of similar proteins in memory, measured with up to 16 million of them.
 //!
 //! A protein becomes 128 numbers from 0 to 15, by one-permutation hashing of its groups of three letters, in 64 bytes.
 //! Proteins that agree in five chosen numbers meet in one of 64 tables. Pairs that agree in enough of all 128 are then
@@ -322,8 +322,8 @@ pub struct Clusters {
 /// similar ones becomes a representative first, and takes all of them that are still free.
 ///
 /// Identity is 1 - changes / length of the longer protein, over the whole length of both. It must be at least
-/// `LEAST_IDENTITY`. A small part of the similar pairs is missed. The work and the memory grow with the number of
-/// similar pairs, so it ends with `TooMany` if more than `most` pairs have to be checked.
+/// `LEAST_IDENTITY`. Some pairs just above 90% are missed, more of them among short proteins. The work and the memory
+/// grow with the number of similar pairs, so it ends with `TooMany` if more than `most` pairs have to be checked.
 pub fn cluster(proteins: &Proteins, identity: f64, most: u64, threads: usize) -> Result<Clusters, TooMany> {
     assert!((LEAST_IDENTITY..=1.0).contains(&identity) && proteins.len() < u32::MAX as usize);
     let (firsts, place) = distinct(proteins, threads);
@@ -384,7 +384,7 @@ pub fn cluster(proteins: &Proteins, identity: f64, most: u64, threads: usize) ->
 }
 
 const USAGE: &str = "\
-fastscan proteins puts similar proteins in clusters. It is for up to some tens of millions of them.
+fastscan proteins puts similar proteins in clusters. It was measured with up to 16 million of them.
 
   fastscan proteins IN.fasta OUT.tsv [OPTIONS]
 
@@ -395,7 +395,10 @@ is a member of its own cluster. Use - as OUT.tsv for the standard output.
                           identity = 1 - changed letters / length of the longer protein, over their whole length
   --representatives OUT   write the records of the representatives to a FASTA file
   --most-pairs N          stop if more pairs than this have to be checked (default 1000000000, about 16 GB)
-  --threads N, -j N       (default: all cores)";
+  --threads N, -j N       (default: all cores)
+
+Some pairs just above 90% identity are missed, more of them among short proteins; from 93% on nearly none are. The work
+grows with the square of the size of a family: 10,000 variants of one protein took 99 s.";
 
 /// The command `fastscan proteins`.
 pub fn run_cli(args: &[String]) {
