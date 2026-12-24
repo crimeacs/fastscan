@@ -25,16 +25,18 @@ const FOLD_SLACK: f64 = 0.05;
 
 /// Compact limits backed by `u16` popcounts (`0..=2048`) and an optional active-row index map.
 #[derive(Clone, Copy)]
-struct Sized<'a> {
+struct Sized<'a, const CROSS: bool> {
     ones: &'a [u16],
     active: Option<&'a [u32]>,
     /// Bits that may differ in a pair, per one in either row.
     part: f64,
     /// The largest number of ones that a partner may have, per one of a row.
     larger: f64,
+    /// With `CROSS`, a search between two sets, the number of active rows of the first set.
+    across: u32,
 }
 
-impl Sized<'_> {
+impl<const CROSS: bool> Sized<'_, CROSS> {
     #[inline(always)]
     fn ones_at(&self, local_idx: usize) -> u32 {
         let gid = match self.active {
@@ -45,7 +47,7 @@ impl Sized<'_> {
     }
 }
 
-impl Limits for Sized<'_> {
+impl<const CROSS: bool> Limits for Sized<'_, CROSS> {
     #[inline(always)]
     fn half(&self, i: usize) -> u32 {
         let most = self.ones_at(i) as f64 * (1.0 + self.larger) * self.part;
@@ -61,6 +63,12 @@ impl Limits for Sized<'_> {
     #[inline(always)]
     fn equal(&self) -> u32 {
         4
+    }
+
+    #[inline(always)]
+    fn across(&self) -> u32 {
+        // Known to the compiler, so that a search within one set does not pay for this.
+        if CROSS { self.across } else { 0 }
     }
 }
 
@@ -210,11 +218,12 @@ fn find_indexed(
         out.iter_mut().enumerate().for_each(|(off, f)| *f = Fold::new(&rows[active[start + off] as usize]));
     });
 
-    let limits = Sized {
+    let limits = Sized::<false> {
         ones: all_ones,
         active: Some(&active),
         part: (1.0 - least) / (1.0 + least),
         larger: 1.0 / least,
+        across: 0,
     };
     let span_len = 1usize << m.max(2).ilog2().abs_diff(31).min(MAX_SPAN_BITS);
     let rule = seeds::Rule { bucket: 2, near: 1, limits, span: span_len };
@@ -525,11 +534,13 @@ fn cross_find_indexed(
         out.iter_mut().enumerate().for_each(|(off, f)| *f = Fold::new(get_row(active[start + off] as usize)));
     });
 
-    let limits = Sized {
+    let limits = Sized::<true> {
         ones,
         active: Some(&active),
         part: (1.0 - least) / (1.0 + least),
         larger: 1.0 / least,
+        // Rows of the queries come first in `active`, so only pairs across that line are wanted.
+        across: active_q as u32,
     };
     let span_len = 1usize << act_len.max(2).ilog2().abs_diff(31).min(MAX_SPAN_BITS);
     let rule = seeds::Rule { bucket: 2, near: 1, limits, span: span_len };
@@ -1067,6 +1078,31 @@ mod tests {
             let few = |pairs: &[(u32, u32, f32)]| pairs.iter().filter(|pair| all[pair.0 as usize].iter().map(|b| b.count_ones()).sum::<u32>() < 60).count();
             assert!(few(&want) > 20 && few(&got) as f64 >= 0.95 * few(&want) as f64, "{} of {} sparse", few(&got), few(&want));
         }
+    }
+
+    /// Queries and corpus share one index above the size that `cross` compares in full. Pairs within
+    /// either set must not reach the caller.
+    #[test]
+    fn large_cross_finds_only_cross_pairs() {
+        let all = rows(34_168);
+        let (queries, corpus) = all.split_at(1_300);
+        assert!(queries.len() * corpus.len() > 40_000_000);
+        let mut want = Vec::new();
+        for (qi, q) in queries.iter().enumerate() {
+            for (ci, c) in corpus.iter().enumerate() {
+                let both: u32 = q.iter().zip(c).map(|(a, b)| (a & b).count_ones()).sum();
+                let either: u32 = q.iter().zip(c).map(|(a, b)| (a | b).count_ones()).sum();
+                if both > 0 && both as f64 / either as f64 >= 0.8 - 1e-12 {
+                    want.push((qi as u32, ci as u32));
+                }
+            }
+        }
+        want.sort_unstable();
+        let mut got: Vec<(u32, u32)> = cross(queries.as_flattened(), corpus.as_flattened(), 0.8, 4).into_iter().map(|(q, c, _)| (q, c)).collect();
+        got.sort_unstable();
+        assert!(got.windows(2).all(|pair| pair[0] < pair[1]), "listed twice");
+        assert!(got.iter().all(|pair| want.binary_search(pair).is_ok()), "a pair is not a cross pair or not similar enough");
+        assert!(got.len() as f64 >= 0.95 * want.len() as f64, "{} of {}", got.len(), want.len());
     }
 
     #[test]

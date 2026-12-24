@@ -206,6 +206,13 @@ pub trait Limits: Copy + Sync {
     fn most(&self, i: usize, j: usize) -> u32;
     /// Fewer than this are nearly equal rows.
     fn equal(&self) -> u32;
+    /// In a search between two sets of rows, the number of rows of the first set, which come first.
+    /// Only pairs with one row from either set are then compared. Zero, the default, compares every
+    /// pair, for a search within one set.
+    #[inline(always)]
+    fn across(&self) -> u32 {
+        0
+    }
 }
 
 /// Which rows and pairs become seeds.
@@ -630,6 +637,14 @@ impl Work {
         if size < 2 {
             return;
         }
+        // The rows of a bucket ascend, so those of the first set come first. Only they look for mates,
+        // and only among the others.
+        let across = rule.limits.across();
+        let first = if across == 0 { size - 1 } else { self.rows[bucket.clone()].partition_point(|&row| row < across) };
+        if first == 0 || (across > 0 && first == size) {
+            return;
+        }
+        let others = if across == 0 { 0 } else { first };
         for half in &mut self.halves {
             // Seven spare entries, because folds are compared in groups of eight.
             if half.len() < size + 7 {
@@ -643,16 +658,16 @@ impl Work {
             [firsts[k], seconds[k]] = folds[self.rows[at] as usize].halves();
         }
         let mut a = 0;
-        while a + 1 < size {
+        while a < first {
             let [firsts, seconds] = &self.halves;
             let mut count = 0;
-            while a + 1 < size && count < MATES {
+            while a < first && count < MATES {
                 let max_new = size - a + 7;
                 if self.mates.len() < count + max_new {
                     self.mates.resize((count + max_new).max(self.mates.len() + self.mates.len() / 2), [0; 2]);
                 }
                 let half = rule.limits.half(self.rows[bucket.start + a] as usize);
-                for at in (a + 1..size).step_by(8) {
+                for at in ((a + 1).max(others)..size).step_by(8) {
                     count += simd::close(&firsts[a], firsts[at..].first_chunk().unwrap(), a as u32, at as u32, size - at, half, self.mates[count..].first_chunk_mut().unwrap());
                 }
                 a += 1;

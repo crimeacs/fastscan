@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+### Fixed
+
+- `fastscan dedup --against` compared the records within each file too, and then threw those pairs away. It now compares
+  only records of different files. 200,000 training records against 30,106 benchmark questions at a similarity of 0.5
+  take 24 s of processor time, from 90 s, and at the usual 0.8 2.7 s, from 3.4 s. The pairs are the same.
+
 ## 0.5.0 (2026-12-23)
 
 ### Added
