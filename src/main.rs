@@ -172,7 +172,7 @@ fn main() {
             }
             let count = data.len() / 256;
             let read = start.elapsed().as_secs_f64();
-            let mut found = join::join(&data, whole(4) as u32, whole(5) as u32, threads(6));
+            let (mut found, counts) = join::join_counted(&data, whole(4) as u32, whole(5) as u32, threads(6));
             let searched = start.elapsed().as_secs_f64();
             // A record is a fingerprint, twice the number of its partners, and for each partner its
             // number and the shared bits.
@@ -188,8 +188,11 @@ fn main() {
                 .collect();
             write(&args[3], count, &records);
             println!(
-                "n={count} pairs={} search={:.3} total={:.3}",
+                "n={count} pairs={} possible={} compared={} checked={} search={:.3} total={:.3}",
                 found.len(),
+                cli::all_pairs(count as u64, whole(5) as u64),
+                counts.compared,
+                counts.checked,
                 searched - read,
                 start.elapsed().as_secs_f64()
             );
@@ -199,7 +202,7 @@ fn main() {
             cli::check_part(least, "the similarity");
             let (names, rows, width) = read_fps(&args[2]);
             let read = start.elapsed().as_secs_f64();
-            let mut found = alike::alike_wide(&rows, width, least, threads(5));
+            let (mut found, counts) = alike::alike_wide_counted(&rows, width, least, threads(5));
             let searched = start.elapsed().as_secs_f64();
             found.sort_unstable_by_key(|pair| (pair.0, pair.1));
             let mut file = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&args[3]).or_fail(format_args!("cannot write {}", args[3])));
@@ -208,9 +211,12 @@ fn main() {
             }
             file.flush().or_fail("cannot write the result");
             println!(
-                "n={} pairs={} search={:.3} total={:.3}",
+                "n={} pairs={} possible={} compared={} checked={} search={:.3} total={:.3}",
                 names.len(),
                 found.len(),
+                cli::all_pairs(names.len() as u64, 1),
+                counts.compared,
+                counts.checked,
                 searched - read,
                 start.elapsed().as_secs_f64()
             );
@@ -232,7 +238,16 @@ fn main() {
             })
             .or_fail("cannot search");
             file.flush().or_fail("cannot write the result");
-            println!("n={} pairs={} written={} total={:.3}", stats.rows, stats.pairs, stats.written, start.elapsed().as_secs_f64());
+            println!(
+                "n={} pairs={} possible={} compared={} checked={} written={} total={:.3}",
+                stats.rows,
+                stats.pairs,
+                cli::all_pairs(stats.rows, 1),
+                stats.met,
+                stats.checked,
+                stats.written,
+                start.elapsed().as_secs_f64()
+            );
         }
         (Some("search"), 11 | 12) => {
             let data = cli::read(&args[2]);

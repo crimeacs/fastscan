@@ -9,6 +9,35 @@
 use crate::par;
 use crate::simd::{self, Columns, Fold, GROUP, Half};
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+/// How many comparisons a search made, to set against the number of all pairs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Comparisons of the summaries of two rows, or only of their first halves. A pair that meets in several
+    /// tables counts each time.
+    pub compared: u64,
+    /// Comparisons of two whole rows.
+    pub checked: u64,
+}
+
+/// `Counts` that all threads add to.
+#[derive(Default)]
+pub(crate) struct Tally {
+    compared: AtomicU64,
+    checked: AtomicU64,
+}
+
+impl Tally {
+    pub fn add(&self, compared: u64, checked: u64) {
+        self.compared.fetch_add(compared, Relaxed);
+        self.checked.fetch_add(checked, Relaxed);
+    }
+
+    pub fn counts(&self) -> Counts {
+        Counts { compared: self.compared.load(Relaxed), checked: self.checked.load(Relaxed) }
+    }
+}
 
 /// Lanes per table.
 pub const JOINED: usize = 5;
@@ -229,7 +258,7 @@ pub struct Rule<L> {
 /// Pairs of bucket mates in these `tables` that `rule` lets through, joining 3 lanes instead of 5
 /// for low-Jaccard unordered searches (`least < 0.48`) where 5-lane collision rates fall as `T^5`.
 pub fn seeds_3lane(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
-    seeds_inner(ranks, folds, tables, rule, true, threads)
+    seeds_counted(ranks, folds, tables, rule, true, threads, &Tally::default())
 }
 
 /// Pairs `i < j`, in groups of `span` rows `i`, and where each group ends. A pair is one number: `j`
@@ -362,11 +391,13 @@ struct Work {
     /// Pairs found but not yet stored are the first `found` (capped at `MANY = 256K` = `2 MB`/thread).
     pairs: Vec<[u32; 2]>,
     found: usize,
+    /// Pairs of bucket mates compared and not yet added to the tally.
+    compared: u64,
 }
 
 /// Pairs of bucket mates in these `tables` that `rule` lets through.
 pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
-    seeds_inner(ranks, folds, tables, rule, false, threads)
+    seeds_counted(ranks, folds, tables, rule, false, threads, &Tally::default())
 }
 
 fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: usize) -> Seeds {
@@ -412,7 +443,16 @@ fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: usize) -> See
     Seeds { pairs, ends }
 }
 
-fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, three_lanes: bool, threads: usize) -> Vec<Seeds> {
+/// `seeds`, or `seeds_3lane` with `three_lanes`, which adds its comparisons to `tally`.
+pub(crate) fn seeds_counted(
+    ranks: &Ranks,
+    folds: &[Fold],
+    tables: Range<usize>,
+    rule: Rule<impl Limits>,
+    three_lanes: bool,
+    threads: usize,
+    tally: &Tally,
+) -> Vec<Seeds> {
     if tables.is_empty() || folds.is_empty() || ranks.0.is_empty() {
         return Vec::new();
     }
@@ -436,6 +476,7 @@ fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<i
             mates: Vec::new(),
             pairs: Vec::new(),
             found: 0,
+            compared: 0,
         };
         let wave_batches: Vec<Seeds> = par::jobs(sub.len().div_ceil(FEW), threads, state, |work, job| {
             let mut out = Vec::new();
@@ -449,6 +490,7 @@ fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<i
                 }
             }
             work.store(rule.span, folds.len(), &mut out);
+            tally.add(std::mem::take(&mut work.compared), 0);
             out
         })
         .into_iter()
@@ -645,6 +687,8 @@ impl Work {
             return;
         }
         let others = if across == 0 { 0 } else { first };
+        let (all, own) = (size as u64, first as u64);
+        self.compared += if across == 0 { all * (all - 1) / 2 } else { own * (all - own) };
         for half in &mut self.halves {
             // Seven spare entries, because folds are compared in groups of eight.
             if half.len() < size + 7 {

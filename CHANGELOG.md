@@ -8,6 +8,17 @@
   in memory. Keys get longer as the rows get more, so the work per row hardly grows. A billion rows took 212 s and 2.6 GB
   of memory on an Apple M5 Max, with 174 GB of temporary files. `bench/scale` has the program that measured this.
 
+- `alike`, `vast`, `pairs` and `dedup` print how many pairs were possible, how many comparisons of summaries they made
+  (`compared`) and how many of all bits (`checked`). In the library, `alike_into` and `cross_into` return these as
+  `seeds::Counts`, and `join_counted`, `alike_wide_counted` and `alike_file_counted` are new.
+- [Which part of all pairs is compared](docs/benchmarks.md#which-part-of-all-pairs-is-compared), measured on three
+  collections, and [what is new here, and what is not](docs/prior-art.md).
+- The exact comparison in `bench/` runs on any processor, not only on ARM, and the benchmarks build without macOS.
+
+### Changed
+
+- The README called all possible pairs "compared". It now gives the possible pairs and the comparisons made.
+
 ### Fixed
 
 - `fastscan dedup --against` compared the records within each file too, and then threw those pairs away. It now compares

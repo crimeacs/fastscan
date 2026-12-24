@@ -6,6 +6,7 @@ use crate::cli::{self, Args};
 use crate::encode::{exact_shingle_jaccard, oph_bit_threshold, oph_bit_threshold_with, oph_estimated_jaccard, oph_text, text_shingles};
 use crate::json::{self, Field};
 use crate::par;
+use crate::seeds::Counts;
 use std::borrow::Cow;
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -63,6 +64,10 @@ pub struct DedupSummary {
     pub kept_docs: usize,
     pub removed_docs: usize,
     pub duplicate_pairs: usize,
+    /// All pairs that could have been compared.
+    pub possible_pairs: u64,
+    /// Comparisons of fingerprints. The texts of a pair are compared after that.
+    pub counts: Counts,
     /// Records that were kept without a comparison, because they lack the column.
     pub missing_docs: usize,
     /// Records that were kept without a comparison, because they are not valid JSON.
@@ -266,14 +271,17 @@ pub fn run_dedup(cfg: &DedupConfig) -> Result<DedupSummary, String> {
     let encode_ms = since(start);
 
     let searching = Instant::now();
+    let counts;
     let (drop, pairs) = if let (Some(others), Some(other_rows)) = (&others, &other_rows) {
-        let found = alike::cross(&rows, other_rows, compare.least(), compare.threads);
+        let mut found = Vec::new();
+        counts = alike::cross_into(&rows, other_rows, compare.least(), compare.threads, |i, j, similarity| found.push((i, j, similarity)));
         let pairs = compare.check(found, |i| own.text(i), |i| others.text(i));
         let mut drop = vec![false; count];
         pairs.iter().for_each(|pair| drop[pair.0 as usize] = true);
         (drop, pairs)
     } else {
-        let found = alike::alike(&rows, compare.least(), compare.threads);
+        let mut found = Vec::new();
+        counts = alike::alike_into(&rows, compare.least(), compare.threads, |i, j, similarity| found.push((i, j, similarity)));
         let pairs = compare.check(found, |i| own.text(i), |i| own.text(i));
         (later_ones(count, &pairs), pairs)
     };
@@ -299,6 +307,8 @@ pub fn run_dedup(cfg: &DedupConfig) -> Result<DedupSummary, String> {
         kept_docs: count - removed,
         removed_docs: removed,
         duplicate_pairs: pairs.len(),
+        possible_pairs: other_rows.as_ref().map_or(cli::all_pairs(count as u64, 1), |others| (count * (others.len() / 256)) as u64),
+        counts,
         missing_docs: own.missing,
         invalid_docs: own.invalid,
         encode_ms,
@@ -407,12 +417,15 @@ pub fn run_cli(args: &[String]) {
         }
     }
     let line = format!(
-        "docs={} kept={} removed={} ({:.2}%) pairs={} encode_ms={:.1} search_ms={:.1} total_ms={:.1}",
+        "docs={} kept={} removed={} ({:.2}%) pairs={} possible={} compared={} checked={} encode_ms={:.1} search_ms={:.1} total_ms={:.1}",
         sum.total_docs,
         sum.kept_docs,
         sum.removed_docs,
         100.0 * sum.removed_docs as f64 / sum.total_docs.max(1) as f64,
         sum.duplicate_pairs,
+        sum.possible_pairs,
+        sum.counts.compared,
+        sum.counts.checked,
         sum.encode_ms,
         sum.search_ms,
         sum.total_ms

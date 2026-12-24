@@ -1,6 +1,7 @@
 //! All pairs of similar rows: hashing finds most groups of similar pairs, growing completes them.
 
 use crate::simd::{Fold, shared};
+use crate::seeds::{Counts, Tally};
 use crate::{grow, par, seeds};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -60,14 +61,23 @@ impl seeds::Limits for Fixed {
 /// on the evaluation data), but every pair it returns is correct, exact and listed once. It is
 /// tuned for rows with about equally many ones, of which a wanted pair shares half or more.
 pub fn join(rows: &[u8], least: u32, near: u32, threads: usize) -> Vec<(u32, u32, u32)> {
+    join_counted(rows, least, near, threads).0
+}
+
+/// [`join`], and how many comparisons it made.
+pub fn join_counted(rows: &[u8], least: u32, near: u32, threads: usize) -> (Vec<(u32, u32, u32)>, Counts) {
+    let tally = Tally::default();
     let rows = rows.as_chunks::<256>().0;
     assert!(rows.len() < u32::MAX as usize);
     let near = near.max(1);
-    if rows.len() <= FEW || least == 0 {
+    let found = if rows.len() <= FEW || least == 0 {
+        let own = (rows.len() as u64).saturating_sub(near as u64);
+        tally.add(0, own * (own + 1) / 2);
         all_pairs(rows, least, near, threads)
     } else {
-        most_pairs(rows, least, near, threads)
-    }
+        most_pairs(rows, least, near, threads, &tally)
+    };
+    (found, tally.counts())
 }
 
 fn all_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize) -> Vec<(u32, u32, u32)> {
@@ -78,7 +88,7 @@ fn all_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize) -> Vec<(
     found.concat()
 }
 
-fn most_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize) -> Vec<(u32, u32, u32)> {
+fn most_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize, tally: &Tally) -> Vec<(u32, u32, u32)> {
     let mut ones = vec![0u16; rows.len()];
     par::rows(&mut ones, 1, threads, |start, out| {
         out.iter_mut().zip(&rows[start..]).for_each(|(out, row)| *out = shared(row, row) as u16);
@@ -132,7 +142,7 @@ fn most_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize) -> Vec<
     let mut ranks = seeds::ranks_indexed(rows.len(), Some(&entered_ids), true, false, typical, threads, |i| &rows[i]);
     drop(entered_ids);
 
-    let mut seeds = seeds::seeds(&ranks, &folds, 0..first, rule, threads);
+    let mut seeds = seeds::seeds_counted(&ranks, &folds, 0..first, rule, false, threads, tally);
     let met: Vec<AtomicBool> = (0..rows.len()).map(|_| AtomicBool::new(false)).collect();
     par::jobs(seeds.len(), threads, || (), |_, few| {
         seeds[few].rows(rule.span, |row| {
@@ -144,7 +154,7 @@ fn most_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize) -> Vec<
     ranks.narrow(|i| met[i].load(Relaxed), threads);
     drop(met);
 
-    seeds.extend(seeds::seeds(&ranks, &folds, first..tables as usize, rule, threads));
+    seeds.extend(seeds::seeds_counted(&ranks, &folds, first..tables as usize, rule, false, threads, tally));
     drop(ranks);
 
     let rule = grow::Rule {
@@ -153,7 +163,7 @@ fn most_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize) -> Vec<
         near,
         most: (apart + STEP_SLACK) as u32,
     };
-    let found = grow::grow(rows, &folds, &seeds, rule, threads);
+    let found = grow::grow_counted(rows, &folds, &seeds, rule, threads, tally);
     drop(seeds);
     drop(folds);
     let mut out = Vec::with_capacity(found.iter().map(Vec::len).sum());
@@ -206,6 +216,17 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn counts_comparisons() {
+        let mut state = 4;
+        let rows = record(6000, |_| 200, &mut state);
+        assert_eq!(join_counted(&rows[..300 * 256], 115, 5, 3).1, Counts { compared: 0, checked: 295 * 296 / 2 });
+        let (pairs, counts) = join_counted(&rows, 115, 5, 8);
+        assert_eq!((pairs.clone(), counts), join_counted(&rows, 115, 5, 3));
+        assert_eq!(pairs, join(&rows, 115, 5, 8));
+        assert!(counts.checked >= pairs.len() as u64 && counts.compared > counts.checked, "{counts:?}");
     }
 
     #[test]
