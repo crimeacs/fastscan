@@ -1,0 +1,30 @@
+name: speed
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+concurrency:
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  speed:
+    name: no slower than before
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # In a pull request this is its merge with the base, and the first parent is the base.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: sudo apt-get update -q && sudo apt-get install -yq valgrind
+      - run: git worktree add ../before HEAD^1
+      - run: cargo build --release --locked --bin fastscan
+      - run: cargo build --release --locked --bin fastscan --manifest-path ../before/Cargo.toml --target-dir ../before/target
+      # Both versions read the same files.
+      - run: python3 .github/speed.py ../before/target/release/fastscan target/release/fastscan ../before/src
