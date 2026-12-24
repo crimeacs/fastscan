@@ -21,23 +21,25 @@
 </p>
 
 **Finds everything that occurs twice.** Give it a codebase, a dataset, a list of molecules or a day of ground
-motion, and it finds all similar pairs in seconds, without a query, a template or a model.
+motion, and it finds nearly all similar pairs in seconds, without a query, a template or a model.
 
-Most searches need to know what to look for. When you can compare everything with everything, you can find what
+Most searches need to know what to look for. When you can search everything against everything, you can find what
 nobody was looking for.
 
-| Compared | Pairs | Time | Found |
-|---|---:|---:|---|
-| All abstracted papers in PubMed | 421.4 trillion | 274 s | 507 papers with the abstract of another |
-| 2.9 million molecules in ChEMBL 37 | 4.2 trillion | 9 s | 4.5 million similar pairs |
-| 21 hours of ground motion | 2.8 billion | 0.04 s | the earthquakes that repeat |
+| Searched | Possible pairs | Compared | Checked in full | Time | Found |
+|---|---:|---:|---:|---:|---|
+| All abstracted papers in PubMed | 421.4 trillion | 87.2 billion | 59,607 | 274 s | 507 papers with the abstract of another |
+| 2.9 million molecules in ChEMBL 37 | 4.2 trillion | 21.7 billion | 5.0 million | 9 s | 4.5 million similar pairs |
+| 21 hours of ground motion | 2.8 billion | 13.1 million | 1.1 million | 0.04 s | the earthquakes that repeat |
 
-On one Apple M5 Max. [More measurements](#how-fast)
+It is fast because it does **not** compare all possible pairs. "Compared" counts comparisons of short summaries of two
+items, and "checked in full" those of all 2,048 bits. On one Apple M5 Max that had other work too.
+[More measurements](#how-fast)
 
 ## What it has found
 
-**Papers with the wrong abstract.** Among all 29.03 million abstracted PubMed records, 421.4 trillion pairs
-compared in 274 seconds out of core, 507 papers carry the abstract of another paper, and 268 of them also carry
+**Papers with the wrong abstract.** Among all 29.03 million abstracted PubMed records, 421.4 trillion possible pairs
+searched in 274 seconds out of core, 507 papers carry the abstract of another paper, and 268 of them also carry
 MeSH headings taken from it. A [review of gestational diabetes](https://pubmed.ncbi.nlm.nih.gov/38736131/) has an
 abstract about a skin disease, and is indexed under it. Of eight checked again on 23 December 2026, all eight were
 still so. Two *American Journal of Managed Care* records
@@ -47,7 +49,7 @@ from the other paper. `fastscan pmdm-lint` finds such carry-overs in JATS and Pu
 ([Census of all 507](https://gist.github.com/crimeacs/fd9e28beb54977e0046efac8b2983398))
 
 **Proteins with no name.** Comparing 533.9 thousand named reviewed Swiss-Prot proteins with 153.65 million
-unreviewed TrEMBL records, 76.3 trillion pairs, found 44,292 proteins called "uncharacterized" that match a named
+unreviewed TrEMBL records, 76.3 trillion possible pairs, found 44,292 proteins called "uncharacterized" that match a named
 one, 5,272 of them in every amino acid, and 377 records whose closest match is in another kingdom of life, which is
 what contamination of a sequenced genome looks like.
 ([Atlas](https://gist.github.com/crimeacs/706272c41349c4d47a924a2320685335))
@@ -61,7 +63,7 @@ yet to decide on: [Redis](https://github.com/redis/redis/pull/16578),
 [nng](https://github.com/nanomsg/nng/pull/2461).
 
 **Earthquakes that repeat.** In 21 hours of ground motion from one station near the 1999 Hector Mine earthquake,
-2.8 billion pairs of moments, it finds the repeating ones in 0.03 seconds. [Try it](#recordings-and-molecules).
+2.8 billion possible pairs of moments, it finds the repeating ones in 0.03 seconds. [Try it](#recordings-and-molecules).
 
 ## Install
 
@@ -201,16 +203,19 @@ and other fingerprints.
 
 With 8 threads on an Apple M5 Max, for the whole run from file to result, while the computer had other work too:
 
-| Task | Size | Pairs | Time |
-|---|---:|---:|---:|
-| Repeated code in SciPy | 0.56 million lines | | 0.7–1.0 s |
-| Repeated code in a Python environment with PyTorch | 5.3 million lines | | 10–15 s |
-| Near-duplicate records, all checked | 1 million records, 731 MB | 500 billion | 1.5–2.3 s |
-| All abstracted papers in PubMed (out-of-core) | 29.0 million | 421.4 trillion | 274 s |
-| Similar molecules in ChEMBL 37 | 2.9 million | 4.2 trillion | 9 s |
-| Repeating moments in a recording | 75 thousand | 2.8 billion | 0.04 s |
+| Task | Size | Possible pairs | Compared | Checked in full | Time |
+|---|---:|---:|---:|---:|---:|
+| Repeated code in SciPy | 0.56 million lines | not counted | not counted | not counted | 0.7–1.0 s |
+| Repeated code in a Python environment with PyTorch | 5.3 million lines | not counted | not counted | not counted | 10–15 s |
+| Near-duplicate records | 1 million records, 731 MB | 500 billion | not counted | not counted | 1.5–2.3 s |
+| All abstracted papers in PubMed (out-of-core) | 29.0 million | 421.4 trillion | 87.2 billion | 59,607 | 274 s |
+| Similar molecules in ChEMBL 37 | 2.9 million | 4.2 trillion | 21.7 billion | 5.0 million | 9 s |
+| Repeating moments in a recording | 75 thousand | 2.8 billion | 13.1 million | 1.1 million | 0.04 s |
 
-[Benchmarks](docs/benchmarks.md) has recall and the comparisons with other methods.
+The times are from 23 December 2026, and the counts, which do not depend on the computer, from the same searches a day
+later. `alike`, `vast`, `pairs` and `dedup` print them. On a busier day the molecules took 21 to 41 s, so
+[Benchmarks](docs/benchmarks.md) has cycles with their spread, recall, the comparisons with other methods, and
+[which part of all pairs is compared](docs/benchmarks.md#which-part-of-all-pairs-is-compared) as a collection grows.
 
 ## How it works
 
@@ -223,7 +228,8 @@ With 8 threads on an Apple M5 Max, for the whole run from file to result, while 
 4. **All 2,048 bits decide.** No pair is reported by estimate alone. For code and text, the tokens and words of both
    are then compared as well.
 
-So a reported pair is always right by the measure used, and a small part of the pairs is missed.
+So a reported pair is always right by the measure used, and a small part of the pairs is missed. How small is measured,
+not proven. Most of these ideas are older than fastscan: [what is new here, and what is not](docs/prior-art.md).
 
 ## When to use something else
 
@@ -231,6 +237,7 @@ So a reported pair is always right by the measure used, and a small part of the 
   for small collections.
 - **To find texts with the same meaning** in other words, use embeddings.
 - **To find a known signal** in a recording, matched filtering is more sensitive.
+- **For a billion molecules**, nothing here is shown to work. The work and the result both grow too fast.
 - **If nearly everything is similar** to everything else, the result itself is too large. Raise the threshold.
 
 ## Development
@@ -245,6 +252,8 @@ eval/data.sh && eval/judge.sh .                   # recall and speed for recordi
 
 ## Credits
 
+The summaries are those of Baldi, Hirschberg and Nasr, [*J. Chem. Inf. Model.*
+2008](https://ics.uci.edu/~dhirschb/pubs/ci800076s.pdf), who fold a fingerprint by exclusive or to reject pairs early.
 The fingerprints of recordings follow FAST: Yoon et al., [*Science Advances* 2015](https://doi.org/10.1126/sciadv.1501057),
 and Rong et al., [*PVLDB* 2018](https://arxiv.org/abs/1803.09835). Apache License 2.0, see [LICENSE](LICENSE) and
 [NOTICE](NOTICE).

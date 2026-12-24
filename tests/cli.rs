@@ -148,8 +148,9 @@ fn alike_checks_wide_fingerprints() {
     };
     let rows = [row(&[1, 2, 3, 100]), row(&[1, 2, 3, 2148]), row(&[1, 2, 3, 100, 9])];
     folder.write("in.fps", format!("#FPS1\n{}\ta\n{}\tb\r\n{}\tc\n", rows[0], rows[1], rows[2]));
-    let (code, _, err) = folder.run(&["alike", "in.fps", "out.tsv", "0.7", "2"], "");
+    let (code, out, err) = folder.run(&["alike", "in.fps", "out.tsv", "0.7", "2"], "");
     assert_eq!((code, folder.read("out.tsv").as_str()), (0, "a\tc\t0.8000\n"), "{err}");
+    assert!(out.starts_with("n=3 pairs=1 possible=3 compared="), "{out}");
 }
 
 #[test]
@@ -166,7 +167,7 @@ fn vast_finds_pairs_and_leaves_no_files() {
     let mut lines: Vec<&str> = text.lines().collect();
     lines.sort_unstable();
     assert_eq!((code, lines), (0, vec!["0\t2\t1.0000", "0\t3\t0.9900", "2\t3\t0.9900"]), "{err}");
-    assert!(out.contains("n=4 pairs=3"), "{out}");
+    assert!(out.contains("n=4 pairs=3 possible=6 compared="), "{out}");
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2);
 }
 

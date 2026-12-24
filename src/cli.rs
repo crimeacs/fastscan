@@ -88,6 +88,12 @@ pub fn number<T: FromStr>(text: &str, what: &str) -> T {
     text.parse().unwrap_or_else(|_| fail(format_args!("{what} needs a number, not '{text}'")))
 }
 
+/// The number of pairs `i + near <= j` among `count` items: what a search without an index would compare.
+pub fn all_pairs(count: u64, near: u64) -> u64 {
+    let own = count.saturating_sub(near.max(1));
+    (own as u128 * (own as u128 + 1) / 2) as u64
+}
+
 /// Ends with a message unless `value` is above 0 and at most 1.
 pub fn check_part(value: f64, what: &str) {
     if !(value > 0.0 && value <= 1.0) {
@@ -98,6 +104,16 @@ pub fn check_part(value: f64, what: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_all_pairs() {
+        for count in 0..12 {
+            for near in 0..14 {
+                let slow = (0..count).map(|i| (i + 1..count).filter(|j| i + near <= *j).count() as u64).sum::<u64>();
+                assert_eq!(all_pairs(count, near), slow, "{count} {near}");
+            }
+        }
+    }
 
     #[test]
     fn takes_flags_and_values() {

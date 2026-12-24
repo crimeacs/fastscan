@@ -97,6 +97,28 @@ fn load(path: &str, first: usize, rows: usize) -> Vec<u8> {
     data
 }
 
+/// Rows with ones from random places of a file, `block` neighbours at a time.
+fn draw(path: &str, block: usize, rows: usize, threads: usize) -> Vec<Row> {
+    let file = std::fs::File::open(path).unwrap();
+    let blocks = file.metadata().unwrap().len() / 256 / block as u64;
+    let mut order: Vec<(u64, u64)> = (0..blocks).map(|k| (random(k, 79), k)).collect();
+    order.sort_unstable();
+    // Some rows may be empty, so read more than needed.
+    order.truncate((rows / block + 1) * 3 / 2);
+    let parts = par::jobs(order.len().div_ceil(1024), threads, || (), |_, part| {
+        let own = &order[part * 1024..order.len().min((part + 1) * 1024)];
+        let mut out = vec![[0; 256]; own.len() * block];
+        for (rows, (_, k)) in out.chunks_mut(block).zip(own) {
+            file.read_exact_at(rows.as_flattened_mut(), k * block as u64 * 256).unwrap();
+        }
+        out.retain(|row| ones(row) > 0);
+        out
+    });
+    let mut out = parts.concat();
+    out.truncate(rows);
+    out
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let n = |i: usize| a[i].parse::<usize>().unwrap();
@@ -249,6 +271,67 @@ fn main() {
             report(&old, &set(&new));
             println!("alike finds of the pairs of vast:");
             report(&new, &set(&old));
+        }
+        // tiles FILE TILE LEAST THREADS: `alike_file`, with its comparisons. All pairs are those of rows with ones
+        "tiles" => {
+            let m = mark();
+            let (pairs, c) = fastscan::alike::alike_file_counted(a[2].as_ref(), n(3), a[4].parse().unwrap(), n(5), |_, _, _| {}).unwrap();
+            let cost = m.cost();
+            println!("tiles pairs={pairs} secs={:.1} gcyc={:.1} {c:?}", cost.secs, cost.cycles / 1e9);
+        }
+        // curve FILE ENGINE BLOCK LEAST THREADS QUERIES ROWS...: which part of all pairs is compared as the rows get
+        // more. ENGINE is alike, vast or pairs, for which LEAST is a number of bits. The rows are BLOCK neighbours at a
+        // time from random places, without rows that have no ones, and a smaller set is the start of a larger one. Some
+        // random rows are compared with all others for the recall
+        "curve" => {
+            let (block, threads, queries) = (n(4), n(6), n(7));
+            let least: f64 = a[5].parse().unwrap();
+            let sizes: Vec<usize> = a[8..].iter().map(|v| v.parse().unwrap()).collect();
+            let data = draw(&a[2], block, *sizes.iter().max().unwrap(), threads);
+            const NEAR: u32 = 5;
+            println!("engine\tleast\trows\tpossible\tcompared\tchecked\tpairs\tgcyc\tginstr\tsecs\twanted\tfound");
+            for rows in sizes {
+                assert!(data.len() >= rows, "only {} rows", data.len());
+                let data = &data[..rows];
+                let bytes = data.as_flattened();
+                let ask: HashSet<u64> = (0..queries as u64).map(|k| random(k, 78) % rows as u64).collect();
+                let (mut pairs, mut found) = (0u64, HashSet::new());
+                let mut see = |i: u64, j: u64| {
+                    pairs += 1;
+                    if ask.contains(&i) || ask.contains(&j) { found.insert((i, j)); }
+                };
+                let m = mark();
+                let (compared, checked) = match a[3].as_str() {
+                    "alike" => {
+                        let c = fastscan::alike::alike_into(bytes, least, threads, |i, j, _| see(i as u64, j as u64));
+                        (c.compared, c.checked)
+                    }
+                    "vast" => {
+                        let s = vast::vast(bytes, &Params { least, recall: 0.98, threads, memory: 0 }, |i, j, _| see(i, j));
+                        (s.met, s.checked)
+                    }
+                    "pairs" => {
+                        let (all, c) = fastscan::join::join_counted(bytes, least as u32, NEAR, threads);
+                        all.iter().for_each(|t| see(t.0 as u64, t.1 as u64));
+                        (c.compared, c.checked)
+                    }
+                    _ => panic!("engine"),
+                };
+                let c = m.cost();
+                let time = a[3] == "pairs";
+                let ask: Vec<u64> = ask.into_iter().collect();
+                let want: HashSet<(u64, u64)> = par::jobs(ask.len(), threads, || (), |_, k| {
+                    let q = ask[k];
+                    let own = &data[q as usize];
+                    (0..rows as u64).filter(|&i| {
+                        let row = &data[i as usize];
+                        if time { i.abs_diff(q) >= NEAR as u64 && shared(own, row) as f64 >= least } else { i != q && similarity(own, row) >= least - 1e-12 }
+                    }).map(|i| (i.min(q), i.max(q))).collect::<Vec<_>>()
+                }).into_iter().flatten().collect();
+                assert!(found.is_subset(&want), "a wrong pair");
+                let possible = fastscan::cli::all_pairs(rows as u64, if time { NEAR as u64 } else { 1 });
+                println!("{}\t{least}\t{rows}\t{possible}\t{compared}\t{checked}\t{pairs}\t{:.3}\t{:.3}\t{:.3}\t{}\t{}", a[3], c.cycles / 1e9, c.instructions / 1e9, c.secs, want.len(), found.len());
+            }
         }
         // ones FILE ROWS: how many bits rows have
         "ones" => {

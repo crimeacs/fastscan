@@ -3,7 +3,7 @@
 //! more tables.
 
 use crate::par;
-use crate::seeds::{self, Limits};
+use crate::seeds::{self, Counts, Limits, Tally};
 use crate::simd::{Fold, shared};
 use std::path::Path;
 
@@ -85,18 +85,20 @@ pub fn alike(rows: &[u8], least: f64, threads: usize) -> Vec<(u32, u32, f32)> {
 }
 
 /// Streaming callback variant of [`alike`]: avoids materializing a `Vec<(u32, u32, f32)>` when the caller
-/// filters, counts, or writes pairs directly to disk.
-pub fn alike_into(rows: &[u8], least: f64, threads: usize, mut see: impl FnMut(u32, u32, f32)) {
+/// filters, counts, or writes pairs directly to disk. Returns how many comparisons it made.
+pub fn alike_into(rows: &[u8], least: f64, threads: usize, mut see: impl FnMut(u32, u32, f32)) -> Counts {
     let rows = rows.as_chunks::<256>().0;
     assert!(rows.len() < u32::MAX as usize && least > 0.0 && least <= 1.0);
+    let tally = Tally::default();
     if rows.len() < 2 {
-        return;
+        return tally.counts();
     }
     let mut ones = vec![0u16; rows.len()];
     par::rows(&mut ones, 1, threads, |start, out| {
         out.iter_mut().zip(&rows[start..]).for_each(|(out, row)| *out = shared(row, row) as u16);
     });
-    find_indexed(rows, &ones, None, 0, least, threads, &mut see);
+    find_indexed(rows, &ones, None, 0, least, threads, &tally, &mut see);
+    tally.counts()
 }
 
 /// `alike` for rows of any width, such as 512-bit or 4,096-bit fingerprints.
@@ -104,9 +106,19 @@ pub fn alike_into(rows: &[u8], least: f64, threads: usize, mut see: impl FnMut(u
 /// Rows of up to 256 bytes are repeated to fill 256 bytes, which keeps their similarity. Wider rows
 /// are folded to find candidates, and every candidate is then checked on the original bits.
 pub fn alike_wide(data: &[u8], row_bytes: usize, least: f64, threads: usize) -> Vec<(u32, u32, f32)> {
+    alike_wide_counted(data, row_bytes, least, threads).0
+}
+
+/// [`alike_wide`], and how many comparisons it made. The last check of rows wider than 256 bytes is not counted.
+pub fn alike_wide_counted(data: &[u8], row_bytes: usize, least: f64, threads: usize) -> (Vec<(u32, u32, f32)>, Counts) {
+    let alike = |rows: &[u8], least: f64| {
+        let mut out = Vec::new();
+        let counts = alike_into(rows, least, threads, |i, j, sim| out.push((i, j, sim)));
+        (out, counts)
+    };
     assert!(row_bytes > 0 && data.len().is_multiple_of(row_bytes), "size is not a whole number of rows");
     if row_bytes == 256 {
-        return alike(data, least, threads);
+        return alike(data, least);
     }
     let mut folded = vec![0u8; data.len() / row_bytes * 256];
     par::rows(&mut folded, 256, threads, |first, out| {
@@ -115,12 +127,12 @@ pub fn alike_wide(data: &[u8], row_bytes: usize, least: f64, threads: usize) -> 
         }
     });
     if row_bytes < 256 {
-        return alike(&folded, least, threads);
+        return alike(&folded, least);
     }
     // Bits that meet in folding change the similarity a little in either direction.
-    let found = alike(&folded, (least - FOLD_SLACK).max(least / 2.0), threads);
+    let (found, counts) = alike(&folded, (least - FOLD_SLACK).max(least / 2.0));
     let row = |i: u32| &data[i as usize * row_bytes..][..row_bytes];
-    par::jobs(found.len().div_ceil(1024), threads, || (), |_, part| {
+    let found = par::jobs(found.len().div_ceil(1024), threads, || (), |_, part| {
         let pairs = &found[part * 1024..found.len().min((part + 1) * 1024)];
         let checked = pairs.iter().filter_map(|&(i, j, _)| {
             let (mut both, mut either) = (0, 0);
@@ -131,10 +143,8 @@ pub fn alike_wide(data: &[u8], row_bytes: usize, least: f64, threads: usize) -> 
             (both > 0 && both as f64 >= least * either as f64 - 1e-9).then(|| (i, j, both as f32 / either as f32))
         });
         checked.collect::<Vec<_>>()
-    })
-    .into_iter()
-    .flatten()
-    .collect()
+    });
+    (found.concat(), counts)
 }
 
 /// Gives all pairs of which each row has at least `fewest` ones to `see`, using zero-copy index slices
@@ -146,11 +156,12 @@ fn find_indexed(
     fewest: u32,
     least: f64,
     threads: usize,
+    tally: &Tally,
     see: &mut dyn FnMut(u32, u32, f32),
 ) {
     let n = sub.map_or(rows.len(), |s| s.len());
     if n <= FEW {
-        return exact_small_baldi_fold(rows, all_ones, sub, fewest, least, threads, see);
+        return exact_small_baldi_fold(rows, all_ones, sub, fewest, least, threads, tally, see);
     }
 
     let global_id = |k: usize| -> u32 {
@@ -183,7 +194,7 @@ fn find_indexed(
             })
             .collect();
         if small.len() < n {
-            find_indexed(rows, all_ones, Some(&small), fewest, least, threads, &mut |gi, gj, similarity| {
+            find_indexed(rows, all_ones, Some(&small), fewest, least, threads, tally, &mut |gi, gj, similarity| {
                 if (all_ones[gi as usize].min(all_ones[gj as usize]) as u32) < few {
                     see(gi, gj, similarity);
                 }
@@ -227,11 +238,7 @@ fn find_indexed(
     };
     let span_len = 1usize << m.max(2).ilog2().abs_diff(31).min(MAX_SPAN_BITS);
     let rule = seeds::Rule { bucket: 2, near: 1, limits, span: span_len };
-    let seed_batches = if three_lanes {
-        seeds::seeds_3lane(&ranks, &folds, 0..tables, rule, threads)
-    } else {
-        seeds::seeds(&ranks, &folds, 0..tables, rule, threads)
-    };
+    let seed_batches = seeds::seeds_counted(&ranks, &folds, 0..tables, rule, three_lanes, threads, tally);
     // Free BOTH `ranks` and `folds` (`~136 B/active_row`) before verifying pairs or allocating outputs.
     drop(ranks);
     drop(folds);
@@ -239,6 +246,7 @@ fn find_indexed(
     let Some(merged) = seed_batches.into_iter().next() else {
         return;
     };
+    tally.add(0, merged.pairs.len() as u64);
     let num_spans = m.div_ceil(span_len);
     // `merged` is already sorted and deduplicated per span by `seeds`, so no thread-local Vec<u32> copy/sort is needed.
     let found = par::jobs(num_spans, threads, || (), |_, span| {
@@ -275,6 +283,7 @@ fn exact_small_baldi_fold(
     fewest: u32,
     least: f64,
     threads: usize,
+    tally: &Tally,
     see: &mut dyn FnMut(u32, u32, f32),
 ) {
     let min_ones = fewest.max(1);
@@ -303,10 +312,12 @@ fn exact_small_baldi_fold(
         let i_orig = ord[a] as usize;
         let fi = &s_folds[a];
         let mut local = Vec::new();
+        let mut checked = 0;
         for b in a + 1..end {
             let oj = s_ones[b];
             let max_diff = ((oi + oj) as f64 * part + 1e-6) as u32;
             if fi.differ(&s_folds[b]) <= max_diff {
+                checked += 1;
                 let j_orig = ord[b] as usize;
                 let both = shared(&rows[i_orig], &rows[j_orig]);
                 let either = oi + oj - both;
@@ -316,6 +327,7 @@ fn exact_small_baldi_fold(
                 }
             }
         }
+        tally.add((end - a - 1) as u64, checked);
         local
     });
     found.into_iter().flatten().for_each(|(i, j, sim)| see(i, j, sim));
@@ -329,13 +341,14 @@ pub fn cross(queries: &[u8], corpus: &[u8], least: f64, threads: usize) -> Vec<(
     out
 }
 
-/// Streaming callback variant of [`cross`] with zero input copying.
-pub fn cross_into(queries: &[u8], corpus: &[u8], least: f64, threads: usize, mut see: impl FnMut(u32, u32, f32)) {
+/// Streaming callback variant of [`cross`] with zero input copying. Returns how many comparisons it made.
+pub fn cross_into(queries: &[u8], corpus: &[u8], least: f64, threads: usize, mut see: impl FnMut(u32, u32, f32)) -> Counts {
+    let tally = Tally::default();
     let q_rows = queries.as_chunks::<256>().0;
     let c_rows = corpus.as_chunks::<256>().0;
     assert!(q_rows.len() < u32::MAX as usize && c_rows.len() < u32::MAX as usize && least > 0.0 && least <= 1.0);
     if q_rows.is_empty() || c_rows.is_empty() {
-        return;
+        return tally.counts();
     }
 
     if (q_rows.len() as u64).saturating_mul(c_rows.len() as u64) <= 40_000_000 {
@@ -359,9 +372,11 @@ pub fn cross_into(queries: &[u8], corpus: &[u8], least: f64, threads: usize, mut
             let end = start + c_ord[start..].partition_point(|t| t.0 <= max_oc);
             let fq = Fold::new(&q_rows[qi]);
             let mut hits = Vec::new();
+            let mut checked = 0;
             for &(oc, cj, ref fc) in &c_ord[start..end] {
                 let max_diff = ((oq + oc) as f64 * part + 1e-6) as u32;
                 if fq.differ(fc) <= max_diff {
+                    checked += 1;
                     let both = shared(&q_rows[qi], &c_rows[cj as usize]);
                     let either = oq + oc - both;
                     if both > 0 && both as f64 >= least * either as f64 - 1e-9 {
@@ -369,10 +384,11 @@ pub fn cross_into(queries: &[u8], corpus: &[u8], least: f64, threads: usize, mut
                     }
                 }
             }
+            tally.add((end - start) as u64, checked);
             hits
         });
         found.into_iter().flatten().for_each(|(q, c, s)| see(q, c, s));
-        return;
+        return tally.counts();
     }
 
     // Zero-copy virtual concatenation `[q_rows, c_rows]`: saves `256 * (M + N)` bytes of RAM.
@@ -391,7 +407,8 @@ pub fn cross_into(queries: &[u8], corpus: &[u8], least: f64, threads: usize, mut
         }
     });
 
-    cross_find_indexed(q_rows, c_rows, &ones, None, 0, least, threads, &mut see);
+    cross_find_indexed(q_rows, c_rows, &ones, None, 0, least, threads, &tally, &mut see);
+    tally.counts()
 }
 
 fn cross_find_indexed(
@@ -402,6 +419,7 @@ fn cross_find_indexed(
     fewest: u32,
     least: f64,
     threads: usize,
+    tally: &Tally,
     see: &mut dyn FnMut(u32, u32, f32),
 ) {
     let m = q_rows.len();
@@ -467,9 +485,11 @@ fn cross_find_indexed(
             let end = start + c_ord[start..].partition_point(|t| t.0 <= max_oc);
             let fq = Fold::new(&q_rows[gi]);
             let mut hits = Vec::new();
+            let mut checked = 0;
             for &(oc, cj, ref fc) in &c_ord[start..end] {
                 let max_diff = ((oq + oc) as f64 * part + 1e-6) as u32;
                 if fq.differ(fc) <= max_diff {
+                    checked += 1;
                     let both = shared(&q_rows[gi], &c_rows[cj as usize]);
                     let either = oq + oc - both;
                     if both > 0 && both as f64 >= least * either as f64 - 1e-9 {
@@ -477,6 +497,7 @@ fn cross_find_indexed(
                     }
                 }
             }
+            tally.add((end - start) as u64, checked);
             hits
         });
         found.into_iter().flatten().for_each(|(q, c, s)| see(q, c, s));
@@ -494,7 +515,7 @@ fn cross_find_indexed(
             })
             .collect();
         if small.len() < n {
-            cross_find_indexed(q_rows, c_rows, ones, Some(&small), fewest, least, threads, &mut |qi, cj, sim| {
+            cross_find_indexed(q_rows, c_rows, ones, Some(&small), fewest, least, threads, tally, &mut |qi, cj, sim| {
                 let oq = ones[qi as usize] as u32;
                 let oc = ones[m + cj as usize] as u32;
                 if oq.min(oc) < few {
@@ -544,17 +565,14 @@ fn cross_find_indexed(
     };
     let span_len = 1usize << act_len.max(2).ilog2().abs_diff(31).min(MAX_SPAN_BITS);
     let rule = seeds::Rule { bucket: 2, near: 1, limits, span: span_len };
-    let seed_tables = if three_lanes {
-        seeds::seeds_3lane(&ranks, &folds, 0..tables, rule, threads)
-    } else {
-        seeds::seeds(&ranks, &folds, 0..tables, rule, threads)
-    };
+    let seed_tables = seeds::seeds_counted(&ranks, &folds, 0..tables, rule, three_lanes, threads, tally);
     drop(ranks);
     drop(folds);
 
     let Some(merged) = seed_tables.into_iter().next() else {
         return;
     };
+    tally.add(0, merged.pairs.len() as u64);
     let active_spans = active_q.div_ceil(span_len);
     let found = par::jobs(active_spans, threads, || (), |_, span| {
         let slice = merged.span(span);
@@ -681,14 +699,25 @@ pub fn alike_file(
     tile_rows: usize,
     least: f64,
     threads: usize,
-    mut see: impl FnMut(u64, u64, f32),
+    see: impl FnMut(u64, u64, f32),
 ) -> std::io::Result<u64> {
+    Ok(alike_file_counted(path, tile_rows, least, threads, see)?.0)
+}
+
+/// [`alike_file`], and how many comparisons it made.
+pub fn alike_file_counted(
+    path: &Path,
+    tile_rows: usize,
+    least: f64,
+    threads: usize,
+    mut see: impl FnMut(u64, u64, f32),
+) -> std::io::Result<(u64, Counts)> {
     assert!(least > 0.0 && least <= 1.0 && tile_rows >= 64);
     let file = std::fs::File::open(path)?;
     let byte_len = (file.metadata()?.len() / 256) * 256;
     let total_rows = (byte_len / 256) as usize;
     if total_rows < 2 {
-        return Ok(0);
+        return Ok((0, Counts::default()));
     }
     let tile = if tile_rows >= total_rows {
         total_rows
@@ -697,6 +726,8 @@ pub fn alike_file(
     };
     let num_tiles = total_rows.div_ceil(tile);
     let mut emitted = 0u64;
+    let tally = Tally::default();
+    let add = |counts: Counts| tally.add(counts.compared, counts.checked);
 
     for a in 0..num_tiles {
         let a_start = a * tile;
@@ -704,24 +735,24 @@ pub fn alike_file(
         let map_a = tile_view::TileView::open_range(&file, (a_start as u64) * 256, (a_end - a_start) * 256)?;
         let slice_a = map_a.as_slice();
 
-        alike_into(slice_a, least, threads, |i, j, sim| {
+        add(alike_into(slice_a, least, threads, |i, j, sim| {
             emitted += 1;
             see(a_start as u64 + i as u64, a_start as u64 + j as u64, sim);
-        });
+        }));
 
         for b in (a + 1)..num_tiles {
             let b_start = b * tile;
             let b_end = ((b + 1) * tile).min(total_rows);
             let map_b = tile_view::TileView::open_range(&file, (b_start as u64) * 256, (b_end - b_start) * 256)?;
-            cross_into(slice_a, map_b.as_slice(), least, threads, |qi, cj, sim| {
+            add(cross_into(slice_a, map_b.as_slice(), least, threads, |qi, cj, sim| {
                 emitted += 1;
                 see(a_start as u64 + qi as u64, b_start as u64 + cj as u64, sim);
-            });
+            }));
             drop(map_b);
         }
         drop(map_a);
     }
-    Ok(emitted)
+    Ok((emitted, tally.counts()))
 }
 
 /// Stateful incremental & low-latency `1-vs-N` / `M-vs-N` 2,048-bit Jaccard LSH + 512-bit Fold index.
@@ -978,6 +1009,27 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn counts_comparisons() {
+        let row: [u8; 256] = std::array::from_fn(|k| (k % 9 == 0) as u8 * 17);
+        // Few rows: every pair is compared, and as all are equal, also checked.
+        let pairs = |count: u64| count * (count - 1) / 2;
+        let count = |rows: usize| alike_into(&vec![row; rows].concat(), 0.8, 3, |_, _, _| {});
+        assert_eq!(count(1), Counts::default());
+        assert_eq!(count(300), Counts { compared: pairs(300), checked: pairs(300) });
+        // Many: equal rows meet in all pairs or none, in each table. No pair is checked twice.
+        let Counts { compared, checked } = count(5000);
+        assert!(compared > 0 && compared.is_multiple_of(pairs(5000)), "{compared}");
+        assert_eq!(checked, pairs(5000));
+        // Between two sets, small and large.
+        for (own, others) in [(200, 300), (5000, 9000)] {
+            let (own, others) = (vec![row; own], vec![row; others]);
+            let all = (own.len() * others.len()) as u64;
+            let counts = cross_into(&own.concat(), &others.concat(), 0.8, 3, |_, _, _| {});
+            assert!(counts.compared > 0 && counts.compared.is_multiple_of(all) && counts.checked == all, "{counts:?}");
+        }
     }
 
     #[test]
