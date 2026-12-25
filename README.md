@@ -215,7 +215,8 @@ for (i, j, _) in alike::alike(&rows, encode::oph_bit_threshold(0.8), 8) {
 }
 ```
 
-`alike::alike_into` and `alike::cross_into` stream matches without allocating a result vector, `alike::alike_file`
+`alike::alike_early` stops once it has found about 99.9% of the pairs by its own estimate, which can take less than half
+of the work. On the command line this is `fastscan alike --early-stop`. `alike::alike_into` and `alike::cross_into` stream matches without allocating a result vector, `alike::alike_file`
 scans multi-million-row sketch files out-of-core via tiled `mmap` (`u64` row indices, bounded RAM), `alike::Index`
 takes rows one at a time, `vast::vast_file` is for up to billions of rows, and `join::join` is for rows in time order. `encode` makes rows from text, sets, vectors
 and other fingerprints.

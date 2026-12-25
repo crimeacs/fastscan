@@ -154,6 +154,8 @@ fn alike_checks_wide_fingerprints() {
     folder.write("in.fps", format!("#FPS1\n{}\ta\n{}\tb\r\n{}\tc\n", rows[0], rows[1], rows[2]));
     let (code, _, err) = folder.run(&["alike", "in.fps", "out.tsv", "0.7", "2"], "");
     assert_eq!((code, folder.read("out.tsv").as_str()), (0, "a\tc\t0.8000\n"), "{err}");
+    let (code, _, err) = folder.run(&["alike", "in.fps", "early.tsv", "0.7", "--early-stop"], "");
+    assert_eq!((code, folder.read("early.tsv").as_str()), (0, "a\tc\t0.8000\n"), "{err}");
 }
 
 #[test]
