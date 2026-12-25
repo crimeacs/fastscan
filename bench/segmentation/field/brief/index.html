@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live colouring on real recordings</title>
+<meta name="claude:search" content="A one-page decision brief, made for a phone, on colouring real field recordings live by similarity. It tests fastscan against running averages, compares six sound models and measures archive search cost against FAISS. Answer first, then the previous state, results, implications and a decision with three options. White page with solid vermilion bars.">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f6efec);--soft:light-dark(#595552,#b9aca6);--line:light-dark(#dcd8d5,#3b302b);--hot:#ff4a1c;--rest:light-dark(#111,#8d7f78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Instrument Sans",-apple-system,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header,section{padding:32px max(5vw,20px)}header>*,section>*{max-width:660px;margin-inline:auto}
+section{border-top:1px solid var(--line)}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(40px,11vw,52px);margin-block:0 14px}h2{font-size:32px;margin-block:2px 14px}h3{font-size:18px;line-height:1.3;margin-block:28px 8px}
+p{margin-block:0 14px}.k{font-size:15px;font-weight:600;color:var(--soft);margin-bottom:0}.s{font-size:14px;line-height:1.4;color:var(--soft)}
+a{color:inherit;text-underline-offset:3px}
+.bars{margin-block:22px 12px}.bars p{display:flex;justify-content:space-between;gap:12px;margin:12px 0 4px;font-size:15px;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
+.bars i{display:block;height:20px;border-radius:0 4px 4px 0;background:var(--rest)}.bars i.x{background:var(--hot)}
+header .bars{margin-right:calc(-1*max(5vw,20px))}header .bars p{margin-right:max(5vw,20px)}header .bars i{height:34px}
+@media(min-width:760px){header .bars{margin-right:auto}header .bars p{margin-right:0}}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.3;margin-block:12px;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--soft);font-weight:600;vertical-align:bottom}th,td{padding:10px 0 10px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left;padding-left:0}
+ul{padding-left:20px;margin-block:0 14px}li{margin-bottom:9px}
+.go{background:var(--hot);color:#140500;border:0}.go .k,.go .s{color:inherit}
+.o{border-top:1px solid #1405004d;padding-block:16px 2px}.o h3{margin-top:0}
+.bars h3{margin:18px 0 0;font-size:16px}.bars i{min-width:3px}.n{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+</style></head><body>
+<header>
+<h1>No unfair advantage in live sound</h1>
+<p>A simpler method, running averages, coloured real recordings better than fastscan on all three test sets. In a large archive fastscan is fast, but FAISS, the standard search library, costs about the same.</p>
+<div class="bars" role="img" aria-label="Colouring score, fastscan against running averages: Coffee farm birds 0.15 and 0.26, Sierra Nevada birds 0.12 and 0.23, city streets minus 0.03 and 0.12">
+<h3>Coffee farm birds, 23 recordings</h3><p><span>fastscan</span><span>0.15</span></p><i class="x" style="width:38%"></i><p><span>Running averages</span><span>0.26</span></p><i style="width:65%"></i>
+<h3>Sierra Nevada birds, 79 recordings</h3><p><span>fastscan</span><span>0.12</span></p><i class="x" style="width:30%"></i><p><span>Running averages</span><span>0.23</span></p><i style="width:58%"></i>
+<h3>City streets, 7 recordings</h3><p><span>fastscan</span><span>−0.03</span></p><i class="x" style="width:0%"></i><p><span>Running averages</span><span>0.12</span></p><i style="width:30%"></i>
+</div>
+<p class="s">Score: do windows of the same sound get the same colour, even 30 seconds or more apart? 0 is chance and 1 is perfect. The full width here is 0.4. All three gaps are larger than chance would explain.</p>
+</header>
+<section><p class="k">What was</p><h2>It worked on artificial mixes, not live</h2>
+<ul>
+<li><b>Last study:</b> with CLAP, a pretrained sound model, fastscan scored 0.77 on clean soundscapes, on an easier measure. Those were short clips joined together, and it saw each recording whole.</li>
+<li><b>Prior art:</b> grouping a live stream by running averages is decades old and very cheap. FAISS is the usual choice for searching large archives.</li>
+<li><b>Open question:</b> does fastscan win on real recordings, coloured as they play?</li>
+</ul></section>
+<section><p class="k">Results</p><h2>fastscan’s codes are fine. The linking rule loses.</h2>
+<h3>1. Why it loses</h3>
+<ul>
+<li><b>fastscan links each window to its nearest earlier ones.</b> Exact links, with no compression, score the same. So the 256-byte codes lose nothing.</li>
+<li><b>Running averages keep one average per colour.</b> That took only 6 to 20 comparisons per window, which leaves a fast search nothing to speed up.</li>
+</ul>
+<h3>2. Six ways to describe the sound</h3>
+<table><thead><tr><th>Running averages with</th><th>Streets</th><th>Coffee</th><th>Sierra</th></tr></thead><tbody>
+<tr><td>sl-BEATs<span class="n">general sounds</span></td><td>0.12</td><td>0.26</td><td>0.23</td></tr>
+<tr><td>Perch 2<span class="n">birds</span></td><td>−0.01</td><td>0.27</td><td>0.26</td></tr>
+<tr><td>CLAP, larger</td><td>0.09</td><td>0.11</td><td>0.15</td></tr>
+<tr><td>CLAP, unfused</td><td>0.04</td><td>0.15</td><td>0.15</td></tr>
+<tr><td>EAT<span class="n">general sounds</span></td><td>0.15</td><td>0.10</td><td>0.07</td></tr>
+<tr><td>Plain spectrum</td><td>0.05</td><td>0.12</td><td>0.04</td></tr>
+</tbody></table>
+<p>sl-BEATs, picked beforehand, is the best all-rounder. Perch 2 is slightly ahead on birds and fails on streets. CLAP is not the best choice for either. Averages beat fastscan in 12 of these 18 cases. Its best lead was 0.04, with the larger CLAP on Sierra.</p>
+<h3>3. Searching an archive of 97,424 windows</h3>
+<table><thead><tr><th>Million cycles per search</th><th>Every row</th><th>fastscan</th><th>FAISS</th></tr></thead><tbody>
+<tr><td>sl-BEATs, 10 matches</td><td>20.3</td><td>0.85</td><td>0.74</td></tr>
+<tr><td>sl-BEATs, 100</td><td>20.3</td><td>1.39</td><td>1.27</td></tr>
+<tr><td>CLAP, 10</td><td>16.2</td><td>0.26</td><td>0.48</td></tr>
+<tr><td>CLAP, 100</td><td>16.2</td><td>2.34</td><td>1.27</td></tr>
+<tr><td>Perch 2, 10</td><td>35.8</td><td>0.66</td><td>0.84</td></tr>
+<tr><td>Perch 2, 100</td><td>35.8</td><td>1.25</td><td>1.61</td></tr>
+</tbody></table>
+<p class="s">Cheapest setting that finds at least 95% of the matches. CLAP here is the unfused one. Instruction counts, in the notes, give the same picture. FAISS searched the original vectors.</p>
+<p>fastscan does best on near-copies and falls behind as matches get looser. Making one CLAP vector costs 359 million cycles, so neither search matters much at this size.</p></section>
+<section><p class="k">Implications</p><h2>The advantage is in huge batches of near-copies</h2>
+<ul>
+<li><b>Don’t sell fastscan for live colouring.</b> The sound model does the work, and averages use it better.</li>
+<li><b>Live colouring itself is still weak.</b> The best score on any set was 0.27, which is not ready to rely on.</li>
+<li><b>One lead has survived a fresh test: proteins.</b> Among 16 million sequences, finding pairs that are at least 90% identical took 5.7 times fewer cycles than the best rival, DIAMOND. That lead shrinks with size and probably ends at 120 to 210 million.</li>
+</ul>
+<p class="s">Limits: only seven street recordings; one split of one archive; months of sound were not tested. sl-BEATs and the street recordings allow non-commercial use only.</p></section>
+<section class="go"><p class="k">Decision, updated 25 December</p><h2>You asked for a better linking rule first</h2>
+<p>We built one. It clearly beats fastscan’s links here and draws with running averages on birds, but not on streets: <a href="https://claude.ai/artifact/J6Pm2ZxQNjArtPrXMRfLMq">Linking rules for live colouring</a>. The open choice is on that page. The options here, as they stood:</p>
+<div class="o"><h3>A. Move the claim to proteins and release it. Recommended</h3>
+<p>It is the one place where you can show a large, repeated lead over the leaders today. <code>fastscan proteins</code> is merged but not released. I would prepare the release and a README that states the lead and where it ends.</p>
+<p class="s">I would also correct the README’s “about 20× faster than HNSW” line for embeddings. HNSW is not the strongest rival there. In our larger test, another FAISS method cost less than fastscan with the encoder it had then.</p></div>
+<div class="o"><h3>B. Keep live colouring, with running averages</h3>
+<p>Put it in the playground with sl-BEATs and Perch 2, so you can judge by ear. Good for exploring, but it gives fastscan no edge.</p></div>
+<div class="o"><h3>C. Stop here</h3><p>Keep the notes and the negative result.</p></div>
+<p>Please decide on the newer page. Nothing is committed or released.</p></section>
+</body></html>

@@ -1,0 +1,3 @@
+{"kind": "scale", "keep": 0.5, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 10.057, "ginstructions": 37.05, "on_fast_cores": 0.608, "wall": 1.422, "pairs": 48019, "same": 0.5237, "scored": 30157}
+{"kind": "scale", "keep": 0.5, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.294, "ginstructions": 37.001, "on_fast_cores": 0.757, "wall": 1.114, "pairs": 48019, "same": 0.5237, "scored": 30157}
+{"kind": "scale", "keep": 0.5, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.393, "ginstructions": 36.992, "on_fast_cores": 0.731, "wall": 1.119, "pairs": 48019, "same": 0.5237, "scored": 30157}

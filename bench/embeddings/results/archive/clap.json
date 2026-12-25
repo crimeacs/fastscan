@@ -1,0 +1,1 @@
+{"encoder": "CLAP unfused 1.5", "dims": 512, "archive": 97424, "queries": 1000, "held recordings": 7, "cosine for matches per query": {"1": 0.9651, "10": 0.9486, "100": 0.9104, "1000": 0.7916}}

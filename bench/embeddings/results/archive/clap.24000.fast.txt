@@ -1,0 +1,26 @@
+24000 rows, 512 numbers. exact scan of the vectors: 4.075 M cycles 9.633 M instr a query | pairs [241, 2453, 24601, 243335]
+encode: 0.0156 M cycles 0.0625 M instr a row
+insert, limit 0.19: 0.0418 M cycles 0.0649 M instr a row
+index code limit 0.19: 1.9258 M cycles 1.8838 M instr a query, 1315 candidates | found % at each cosine 100.0 100.0 100.0 99.8
+scan  code limit 0.19: 2.1116 M cycles 3.6358 M instr a query, 1545 candidates | found % at each cosine 100.0 100.0 100.0 100.0
+insert, limit 0.25: 0.0395 M cycles 0.0639 M instr a row
+index code limit 0.25: 1.5013 M cycles 1.6489 M instr a query, 780 candidates | found % at each cosine 100.0 100.0 100.0 99.8
+scan  code limit 0.25: 1.5511 M cycles 3.3357 M instr a query, 818 candidates | found % at each cosine 100.0 100.0 100.0 100.0
+insert, limit 0.3: 0.0425 M cycles 0.0639 M instr a row
+index code limit 0.3: 1.2244 M cycles 1.4686 M instr a query, 461 candidates | found % at each cosine 100.0 100.0 100.0 99.6
+scan  code limit 0.3: 1.2038 M cycles 3.1888 M instr a query, 466 candidates | found % at each cosine 100.0 100.0 100.0 99.8
+insert, limit 0.35: 0.0402 M cycles 0.0639 M instr a row
+index code limit 0.35: 0.9241 M cycles 1.3133 M instr a query, 271 candidates | found % at each cosine 100.0 100.0 100.0 92.1
+scan  code limit 0.35: 1.0555 M cycles 3.1160 M instr a query, 272 candidates | found % at each cosine 100.0 100.0 100.0 92.2
+insert, limit 0.4: 0.0410 M cycles 0.0639 M instr a row
+index code limit 0.4: 0.7365 M cycles 1.2000 M instr a query, 149 candidates | found % at each cosine 100.0 100.0 100.0 60.6
+scan  code limit 0.4: 0.9061 M cycles 3.0569 M instr a query, 149 candidates | found % at each cosine 100.0 100.0 100.0 60.6
+insert, limit 0.45: 0.0365 M cycles 0.0601 M instr a row
+index code limit 0.45: 0.5479 M cycles 1.0508 M instr a query, 79 candidates | found % at each cosine 100.0 100.0 99.8 32.5
+scan  code limit 0.45: 0.8466 M cycles 3.0386 M instr a query, 79 candidates | found % at each cosine 100.0 100.0 99.8 32.5
+insert, limit 0.5: 0.0229 M cycles 0.0492 M instr a row
+index code limit 0.5: 0.1120 M cycles 0.1679 M instr a query, 32 candidates | found % at each cosine 99.6 97.4 82.1 13.3
+scan  code limit 0.5: 0.8060 M cycles 3.0102 M instr a query, 39 candidates | found % at each cosine 100.0 100.0 92.9 15.9
+insert, limit 0.55: 0.0229 M cycles 0.0492 M instr a row
+index code limit 0.55: 0.0945 M cycles 0.1552 M instr a query, 14 candidates | found % at each cosine 99.6 96.5 50.9 5.6
+scan  code limit 0.55: 0.7648 M cycles 2.9994 M instr a query, 15 candidates | found % at each cosine 100.0 99.1 55.3 6.1

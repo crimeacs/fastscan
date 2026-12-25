@@ -1,0 +1,36 @@
+chosen on the other set, per encoder: birds / streets
+                            CLAP unfused 1.5             EAT 1.5           Perch 2 5        sl-BEATs 1.5      mean
+HINDSIGHT k-means, told number       0.127 / 0.169       0.089 / 0.079       0.113 / 0.102       0.223 / 0.120     0.128
+averages                       0.099 / 0.040       0.083 / 0.008       0.099 / 0.000       0.260 / 0.001     0.074
+exact links                    0.140 / 0.059       0.072 / 0.027       0.029 / 0.015       0.199 / 0.056     0.075
+averages, own limit            0.120 / 0.075       0.076 / 0.066       0.102 / 0.112       0.284 / 0.148     0.123
+own limit, doubtful out        0.113 / 0.106       0.067 / 0.061       0.120 / 0.101       0.234 / 0.107     0.114
+own limit, several each        0.041 / 0.047       0.075 / 0.040       0.079 / 0.144       0.203 / 0.045     0.084
+size-aware limit               0.127 / 0.124       0.073 / 0.077       0.075 / 0.076       0.244 / 0.120     0.115
+own scale per group            0.080 / 0.107       0.053 / 0.061       0.075 / 0.061       0.157 / 0.066     0.083
+evidence, live                 0.025 / 0.127       0.083 / 0.057       0.082 / 0.076       0.103 / 0.105     0.082
+evidence, fixed scale          0.122 / 0.141       0.087 / 0.074       0.086 / 0.071       0.263 / 0.130     0.122
+
+one setting for all encoders, chosen on the other set
+HINDSIGHT k-means, told number birds 0.138 streets 0.117 mean 0.128   0 0
+averages                 birds 0.147 streets 0.024 mean 0.085   ["past", 0.8, 0.05] ["before", 0.5, 0]
+exact links              birds 0.085 streets 0.037 mean 0.061   ["before", 0.95, 5, 0] ["before", 0.8, 5, 2]
+averages, own limit      birds 0.154 streets 0.112 mean 0.133   ["past", 0.5, 0] ["past", 0.5, 0]
+own limit, doubtful out  birds 0.143 streets 0.098 mean 0.120   ["past", 0.25, 0.3, 1] ["past", 0.5, 0, 1]
+own limit, several each  birds 0.102 streets 0.066 mean 0.084   ["past", 0.5, 0, 0.25] ["past", 3, 0, 1.5]
+size-aware limit         birds 0.132 streets 0.085 mean 0.109   ["past", 0.3, 0.05, 1] ["past", 0.4, 0, 0.1]
+own scale per group      birds 0.105 streets 0.058 mean 0.082   ["past", 0.5, 0, 50] ["past", 1, 0, 50]
+evidence, live           birds 0.019 streets 0.094 mean 0.057   ["past", -1, 1, 0.03, 0.5] ["past", 0, 0, 0.1, 0.1]
+evidence, fixed scale    birds 0.132 streets 0.113 mean 0.123   ["past", 1, 1, 0.1, 1] ["past", 0, 0, 0.1, 0.1]
+
+chosen on both sets (as the frozen plan did), birds / streets
+HINDSIGHT k-means, told number       0.127 / 0.169       0.089 / 0.079       0.113 / 0.102       0.223 / 0.120     0.128  0
+averages                       0.132 / 0.186       0.083 / 0.109       0.099 / 0.143       0.260 / 0.133     0.143  ["past", 0.8, 0]
+exact links                    0.140 / 0.146       0.072 / 0.124       0.054 / 0.100       0.320 / 0.056     0.127  ["before", 0.8, 20, 0]
+averages, own limit            0.120 / 0.142       0.089 / 0.081       0.122 / 0.112       0.284 / 0.148     0.137  ["past", 0.5, 0]
+own limit, doubtful out        0.133 / 0.163       0.087 / 0.091       0.120 / 0.130       0.284 / 0.143     0.144  ["past", 0.5, 0.3, 1]
+own limit, several each        0.041 / 0.188       0.075 / 0.084       0.079 / 0.144       0.211 / 0.119     0.118  ["past", 0.5, 0, 0.25]
+size-aware limit               0.127 / 0.154       0.101 / 0.077       0.075 / 0.141       0.262 / 0.120     0.132  ["past", 0.2, 0, 0.3]
+own scale per group            0.088 / 0.137       0.053 / 0.089       0.075 / 0.114       0.202 / 0.117     0.109  ["past", 0.5, 0, 50]
+evidence, live                 0.120 / 0.179       0.083 / 0.125       0.110 / 0.120       0.286 / 0.105     0.141  ["past", 0, 0, 0.1, 0.1]
+evidence, fixed scale          0.122 / 0.189       0.087 / 0.108       0.086 / 0.129       0.263 / 0.154     0.142  ["past", 1, 1, 0.1, 1]

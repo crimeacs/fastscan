@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Linking rules for live colouring</title>
+<meta name="claude:search" content="A one-page decision brief, made for a phone, on how a live sound window should join a group. It tests a new self-calibrating rule in Rust against fastscan links and running averages on real field recordings, and shows what a few labels add. Answer first, then prior art, results, implications and a decision. White page with solid vermilion bars.">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f6efec);--soft:light-dark(#595552,#b9aca6);--line:light-dark(#dcd8d5,#3b302b);--hot:#ff4a1c;--rest:light-dark(#111,#8d7f78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Instrument Sans",-apple-system,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header,section{padding:32px max(5vw,20px)}header>*,section>*{max-width:660px;margin-inline:auto}
+section{border-top:1px solid var(--line)}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(40px,11vw,52px);margin-block:0 14px}h2{font-size:32px;margin-block:2px 14px}h3{font-size:18px;line-height:1.3;margin-block:28px 8px}
+p{margin-block:0 14px}.k{font-size:15px;font-weight:600;color:var(--soft);margin-bottom:0}.s{font-size:14px;line-height:1.4;color:var(--soft)}
+a{color:inherit;text-underline-offset:3px}
+.bars{margin-block:22px 12px}.bars p{display:flex;justify-content:space-between;gap:12px;margin:12px 0 4px;font-size:15px;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
+.bars i{display:block;height:20px;border-radius:0 4px 4px 0;background:var(--rest)}.bars i.x{background:var(--hot)}
+header .bars{margin-right:calc(-1*max(5vw,20px))}header .bars p{margin-right:max(5vw,20px)}header .bars i{height:34px}
+@media(min-width:760px){header .bars{margin-right:auto}header .bars p{margin-right:0}}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.3;margin-block:12px;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--soft);font-weight:600;vertical-align:bottom}th,td{padding:10px 0 10px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left;padding-left:0}
+ul{padding-left:20px;margin-block:0 14px}li{margin-bottom:9px}
+.go{background:var(--hot);color:#140500;border:0}.go .k,.go .s{color:inherit}
+.o{border-top:1px solid #1405004d;padding-block:16px 2px}.o h3{margin-top:0}
+.bars h3{margin:18px 0 0;font-size:16px}.bars i{min-width:3px}.n{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+</style></head><body>
+<header><h1>A new rule beats our links, not the averages</h1>
+<p>I built a linking rule in Rust that sets its own limit from each recording. It clearly beats fastscan’s links, but only draws with running averages on birds and does slightly worse on streets. A few named examples help more than any rule.</p>
+<div class="bars" role="img" aria-label="Score of fastscan links, new rule and running averages. Coffee 0.15, 0.27, 0.26. Sierra 0.12, 0.25, 0.23. Streets minus 0.03, 0.08, 0.12.">
+<h3>Coffee farm birds, 23 recordings</h3><p><span>fastscan links</span><span>0.15</span></p><i style="width:37%"></i><p><span>New rule</span><span>0.27</span></p><i class=x style="width:68%"></i><p><span>Running averages</span><span>0.26</span></p><i style="width:65%"></i><h3>Sierra Nevada birds, 79 recordings</h3><p><span>fastscan links</span><span>0.12</span></p><i style="width:30%"></i><p><span>New rule</span><span>0.25</span></p><i class=x style="width:63%"></i><p><span>Running averages</span><span>0.23</span></p><i style="width:58%"></i><h3>City streets, 7 recordings</h3><p><span>fastscan links</span><span>−0.03</span></p><i style="width:0%"></i><p><span>New rule</span><span>0.08</span></p><i class=x style="width:20%"></i><p><span>Running averages</span><span>0.12</span></p><i style="width:30%"></i></div>
+<p class="s">Score: do windows of the same sound get the same colour, even 30 seconds or more apart? 0 is chance and 1 is perfect. The full width is 0.4. Sound model: sl-BEATs. The leads over links are clear of chance. On birds, the gap to averages is not.</p></header>
+<section><p class="k">What was</p><h2>Links lost, and we didn’t know why</h2><ul>
+<li><b>fastscan’s rule:</b> give each window the colour of its most similar earlier windows.</li>
+<li><b>Running averages:</b> keep one average per colour, join the closest, and open a new colour if none is close enough. The idea is decades old.</li>
+<li><b>State of the art:</b> the closest solved problem is telling speakers apart live. The best methods there ask how much more likely “same speaker” is than “new speaker”, and trust young groups less.</li></ul></section>
+<section><p class="k">Results</p><h2>The limit matters more than the rule</h2>
+<h3>1. Where the score is lost</h3><ul>
+<li><b>Links waste evidence.</b> Given one same-sound and one different-sound comparison, a single earlier bird window picks the right one 73% of the time. An average of ten picks it 86% of the time.</li>
+<li><b>No fixed limit suits every recording.</b> A limit tuned on birds put every street window in one colour.</li></ul>
+<h3>2. Ten ways to group, tuned on one place and tried in another</h3>
+<table><thead><tr><th>Rule</th><th>Score</th></tr></thead><tbody>
+<tr><td>Averages, fixed limit</td><td>0.07</td></tr><tr><td>Links</td><td>0.08</td></tr><tr><td>Likelihood, measured live</td><td>0.08</td></tr><tr><td>Limit that grows with the group</td><td>0.12</td></tr><tr><td>Likelihood, measured beforehand</td><td>0.12</td></tr><tr><td><b>Averages, own limit (chosen)</b></td><td><b>0.12</b></td></tr><tr><td>k-means, hears everything and is told how many sounds</td><td>0.13</td></tr></tbody></table>
+<p class="s">Average over four sound models, birds and streets. Three weaker variants are in the notes.</p>
+<p>Even a method that hears the whole recording does no better. Without labels, no rule we tried gets much more out of these vectors.</p>
+<h3>3. The rule we built</h3>
+<p>It measures how alike distant moments in this recording usually are. A window joins its closest group only if it is clearly more alike than that. One setting serves all four sound models. The parts are known, so this is not a new principle.</p>
+<p>It takes about 5,600 cycles and 17,900 instructions per window. Making one CLAP vector takes 359 million cycles.</p>
+<h3>4. What a few names add</h3>
+<table><thead><tr><th>sl-BEATs</th><th>New rule</th><th>Named 3 times</th><th>All earlier named</th></tr></thead><tbody>
+<tr><td>Coffee</td><td>0.28</td><td>0.34</td><td>0.56</td></tr><tr><td>Sierra</td><td>0.25</td><td>0.32</td><td>0.60</td></tr><tr><td>Streets</td><td>0.08</td><td>0.23</td><td>0.42</td></tr></tbody></table>
+<p class="s">With the bird model Perch 2, three names give 0.40, 0.42 and 0.14. This is a best case: names are always right, every new sound is announced, and only windows with one sound count. On one of the two tuning sets, three names added nothing.</p></section>
+<section><p class="k">Implications</p><h2>The rule is no longer what holds us back</h2><ul>
+<li><b>Stop inventing linking rules.</b> The vectors hold much more than live grouping finds, but it takes a person to say what counts as one sound.</li>
+<li><b>The new rule is still useful.</b> It replaces our links and needs no retuning for each sound model.</li>
+<li><b>It gives fastscan no edge.</b> With 7 to 62 groups per recording, there is nothing for a fast search to speed up.</li></ul>
+<p class="s">Limits: only seven street recordings. The test sets had been used for earlier rules, but never for this one. sl-BEATs and the street recordings are for non-commercial use only.</p></section>
+<section class="go"><p class="k">Decision</p><h2>What next for live colouring?</h2>
+<div class="o"><h3>A. Let you name a sound with a tap. Recommended</h3><p>I would put the new rule in the playground and let a tap name a colour or correct it. Then I would test it with realistic taps on held-back recordings. It is the only thing we measured with a large gain left in it.</p></div>
+<div class="o"><h3>B. Leave live sound and release proteins</h3><p>Choose this if the goal is fastscan’s advantage. It took 5.7 times fewer cycles than DIAMOND on 16 million proteins, and is still our strongest claim.</p></div>
+<div class="o"><h3>C. Stop here</h3><p>Keep the rule and the notes as they are.</p></div>
+<p><b>Reply A, B or C.</b> Nothing is committed, and fastscan itself is unchanged.</p></section></body></html>

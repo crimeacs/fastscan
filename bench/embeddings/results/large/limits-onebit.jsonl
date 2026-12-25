@@ -1,0 +1,6 @@
+{"kind":"scale","code":"onebit","how":"every pair","rows":40000,"least":0.700,"wall":1.180,"cpu":7.610,"pairs":11301,"same":0.3439,"scored":10654,"of_exact":1.0000}
+{"kind":"scale","code":"onebit","how":"fastscan","rows":40000,"least":0.700,"wall":6.426,"cpu":36.120,"pairs":11301,"same":0.3439,"scored":10654,"of_exact":1.0000}
+{"kind":"scale","code":"onebit","how":"every pair","rows":40000,"least":0.800,"wall":1.333,"cpu":8.531,"pairs":2142,"same":0.0852,"scored":10654,"of_exact":1.0000}
+{"kind":"scale","code":"onebit","how":"fastscan","rows":40000,"least":0.800,"wall":0.544,"cpu":3.063,"pairs":2142,"same":0.0852,"scored":10654,"of_exact":1.0000}
+{"kind":"scale","code":"onebit","how":"every pair","rows":40000,"least":0.900,"wall":1.228,"cpu":8.086,"pairs":267,"same":0.0115,"scored":10654,"of_exact":1.0000}
+{"kind":"scale","code":"onebit","how":"fastscan","rows":40000,"least":0.900,"wall":0.044,"cpu":0.208,"pairs":267,"same":0.0115,"scored":10654,"of_exact":1.0000}

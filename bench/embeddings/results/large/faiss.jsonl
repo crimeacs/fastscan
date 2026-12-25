@@ -1,0 +1,20 @@
+{"kind": "scale", "code": "1-bit", "how": "FAISS every pair", "rows": 20000, "wall": 0.27, "cpu": 1.86, "pairs": 31838, "same": 0.9002, "scored": 8235}
+WARNING clustering 20000 points to 565 centroids: please provide at least 22035 training points
+{"kind": "scale", "code": "1-bit", "how": "FAISS IVF 8", "rows": 20000, "wall": 0.525, "cpu": 0.979, "pairs": 31466, "same": 0.8947, "scored": 8235}
+WARNING clustering 20000 points to 565 centroids: please provide at least 22035 training points
+{"kind": "scale", "code": "1-bit", "how": "FAISS IVF 32", "rows": 20000, "wall": 0.691, "cpu": 1.251, "pairs": 31754, "same": 0.8993, "scored": 8235}
+WARNING clustering 20000 points to 565 centroids: please provide at least 22035 training points
+{"kind": "scale", "code": "float", "how": "FAISS IVF 4", "rows": 20000, "wall": 0.498, "cpu": 1.116, "pairs": 29108, "same": 0.8914, "scored": 8235}
+WARNING clustering 20000 points to 565 centroids: please provide at least 22035 training points
+{"kind": "scale", "code": "float", "how": "FAISS IVF 16", "rows": 20000, "wall": 0.705, "cpu": 2.535, "pairs": 29623, "same": 0.899, "scored": 8235}
+{"kind": "scale", "code": "1-bit", "how": "FAISS every pair", "rows": 40000, "wall": 1.71, "cpu": 10.641, "pairs": 94073, "same": 0.8976, "scored": 10654}
+{"kind": "scale", "code": "1-bit", "how": "FAISS IVF 8", "rows": 40000, "wall": 1.529, "cpu": 2.379, "pairs": 92654, "same": 0.8892, "scored": 10654}
+{"kind": "scale", "code": "1-bit", "how": "FAISS IVF 32", "rows": 40000, "wall": 1.077, "cpu": 2.481, "pairs": 93733, "same": 0.8948, "scored": 10654}
+{"kind": "scale", "code": "float", "how": "FAISS IVF 4", "rows": 40000, "wall": 1.271, "cpu": 2.834, "pairs": 84434, "same": 0.8802, "scored": 10654}
+{"kind": "scale", "code": "float", "how": "FAISS IVF 16", "rows": 40000, "wall": 2.283, "cpu": 8.906, "pairs": 86202, "same": 0.8905, "scored": 10654}
+{"kind": "scale", "code": "1-bit", "how": "FAISS every pair", "rows": 80000, "wall": 6.933, "cpu": 44.505, "pairs": 273345, "same": 0.913, "scored": 30157}
+{"kind": "scale", "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "wall": 3.271, "cpu": 5.1, "pairs": 266665, "same": 0.9008, "scored": 30157}
+{"kind": "scale", "code": "1-bit", "how": "FAISS IVF 32", "rows": 80000, "wall": 2.726, "cpu": 6.274, "pairs": 271860, "same": 0.9098, "scored": 30157}
+{"kind": "scale", "code": "float", "how": "FAISS IVF 4", "rows": 80000, "wall": 3.347, "cpu": 8.216, "pairs": 237038, "same": 0.8927, "scored": 30157}
+{"kind": "scale", "code": "float", "how": "FAISS IVF 16", "rows": 80000, "wall": 6.078, "cpu": 26.994, "pairs": 246400, "same": 0.9055, "scored": 30157}
+$S/fv/bin/python faiss_scale.py $B/corpus.1024.f16 $B/labels.u32 7 20000 4000  123.82s user 4.23s system 366% cpu 34.947 total

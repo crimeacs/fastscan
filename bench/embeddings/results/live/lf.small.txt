@@ -1,0 +1,23 @@
+faiss 1.16.1, 20000 rows; true pairs {0.26: 663, 0.41: 59, 0.5: 23} | full scan 0.3766 M cycles a query
+ HNSW 16: insert 0.2692 M cycles 0.7661 M instr a row
+  HNSW 16, ef 8                limit 0.26: query 0.0253 M cycles 0.0805 M instr, 90.6% found
+  HNSW 16, ef 8                limit 0.41: query 0.0253 M cycles 0.0805 M instr, 100.0% found
+  HNSW 16, ef 8                limit 0.5: query 0.0253 M cycles 0.0805 M instr, 100.0% found
+  HNSW 16, ef 16               limit 0.26: query 0.0581 M cycles 0.1249 M instr, 99.7% found
+  HNSW 16, ef 16               limit 0.41: query 0.0581 M cycles 0.1249 M instr, 100.0% found
+  HNSW 16, ef 16               limit 0.5: query 0.0581 M cycles 0.1249 M instr, 100.0% found
+  HNSW 16, ef 32               limit 0.26: query 0.0947 M cycles 0.2135 M instr, 100.0% found
+  HNSW 16, ef 32               limit 0.41: query 0.0947 M cycles 0.2135 M instr, 100.0% found
+  HNSW 16, ef 32               limit 0.5: query 0.0947 M cycles 0.2135 M instr, 100.0% found
+  HNSW 16, ef 64               limit 0.26: query 0.2400 M cycles 0.3938 M instr, 100.0% found
+  HNSW 16, ef 64               limit 0.41: query 0.2400 M cycles 0.3938 M instr, 100.0% found
+  HNSW 16, ef 64               limit 0.5: query 0.2400 M cycles 0.3938 M instr, 100.0% found
+  HNSW 16, ef 128              limit 0.26: query 0.3941 M cycles 0.7722 M instr, 100.0% found
+  HNSW 16, ef 128              limit 0.41: query 0.3941 M cycles 0.7722 M instr, 100.0% found
+  HNSW 16, ef 128              limit 0.5: query 0.3941 M cycles 0.7722 M instr, 100.0% found
+  HNSW 16, ef 256              limit 0.26: query 0.8518 M cycles 1.6547 M instr, 100.0% found
+  HNSW 16, ef 256              limit 0.41: query 0.8518 M cycles 1.6547 M instr, 100.0% found
+  HNSW 16, ef 256              limit 0.5: query 0.8518 M cycles 1.6547 M instr, 100.0% found
+  HNSW 16, ef 512              limit 0.26: query 1.6754 M cycles 4.1806 M instr, 100.0% found
+  HNSW 16, ef 512              limit 0.41: query 1.6754 M cycles 4.1806 M instr, 100.0% found
+  HNSW 16, ef 512              limit 0.5: query 1.6754 M cycles 4.1806 M instr, 100.0% found

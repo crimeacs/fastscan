@@ -263,6 +263,181 @@ pub fn fly_f32(vec: &[f32]) -> [u8; 256] {
     out
 }
 
+/// The fast encoder for dense vectors: random signs and a Hadamard transform, twice, then the 160 largest of 2,048 outputs.
+///
+/// It finds close matches about as well as [`fly_f32`] for about a tenth of the cycles. For grouping by looser similarity it
+/// was sometimes slightly worse (`bench/segmentation/PRETRAINED.md`). Never compare its rows with those of [`fly_f32`].
+///
+/// Embeddings share a large mean, which turns the same bits on in most rows and makes the search slow. [`Dense::centred`]
+/// subtracts it. Encode both sides of a search with the same mean, and choose the least similarity anew: it falls.
+/// Centring changes which rows are near, so it is a choice and not the default.
+///
+/// ```
+/// use fastscan::encode::{Dense, mean};
+/// let corpus: Vec<f32> = (0..4 * 384).map(|i| 1.0 + (i as f32 * 0.37).sin()).collect();
+/// let code = Dense::centred(mean(&corpus, 384));
+/// let rows = code.rows(&corpus, 2);
+/// assert_eq!(rows[1], code.row(&corpus[384..768])); // a query uses the encoder of its corpus
+/// ```
+#[derive(Clone, Debug)]
+pub struct Dense {
+    dims: usize,
+    signs: Vec<f32>,
+    mean: Option<Vec<f32>>,
+}
+
+struct Scratch {
+    a: Vec<f32>,
+    b: Vec<f32>,
+    first: Vec<f32>,
+    score: Vec<f32>,
+    order: Vec<u64>,
+}
+
+impl Dense {
+    /// An encoder for vectors of `dims` numbers, taken as they are.
+    pub fn new(dims: usize) -> Self {
+        assert!(dims > 0, "vectors need at least one dimension");
+        let wide = dims.next_power_of_two().max(64);
+        let signs = (0..wide * (2048usize.div_ceil(wide) + 1))
+            .map(|i| if mix64(i as u64 + 0x7475_726e) >> 63 == 1 { -1.0 } else { 1.0 })
+            .collect();
+        Self { dims, signs, mean: None }
+    }
+
+    /// An encoder that first subtracts `mean`, as [`mean`] gives it. Keep the mean with the corpus.
+    pub fn centred(mean: Vec<f32>) -> Self {
+        assert!(mean.iter().all(|x| x.is_finite()), "the mean must be finite");
+        Self { mean: Some(mean.clone()), ..Self::new(mean.len()) }
+    }
+
+    /// The mean that is subtracted, if any.
+    pub fn mean(&self) -> Option<&[f32]> {
+        self.mean.as_deref()
+    }
+
+    /// The code of one vector.
+    pub fn row(&self, vec: &[f32]) -> [u8; 256] {
+        self.encode(vec, &mut self.scratch())
+    }
+
+    /// The codes of many vectors, one after another in `vecs`. The bytes suit `alike` as `rows.as_flattened()`.
+    pub fn rows(&self, vecs: &[f32], threads: usize) -> Vec<[u8; 256]> {
+        assert!(vecs.len().is_multiple_of(self.dims), "vectors must have {} numbers each", self.dims);
+        let mut out = vec![[0u8; 256]; vecs.len() / self.dims];
+        crate::par::rows(&mut out, 1, threads, |start, out| {
+            let mut s = self.scratch();
+            for (row, vec) in out.iter_mut().zip(vecs[start * self.dims..].chunks_exact(self.dims)) {
+                *row = self.encode(vec, &mut s);
+            }
+        });
+        out
+    }
+
+    fn scratch(&self) -> Scratch {
+        let wide = self.dims.next_power_of_two().max(64);
+        Scratch { a: vec![0.0; wide], b: vec![0.0; wide], first: vec![0.0; wide], score: vec![0.0; 2048], order: vec![0; 2049] }
+    }
+
+    fn encode(&self, vec: &[f32], s: &mut Scratch) -> [u8; 256] {
+        assert_eq!(vec.len(), self.dims, "wrong number of dimensions");
+        let wide = s.a.len();
+        s.first.fill(0.0);
+        s.first[..self.dims].copy_from_slice(vec);
+        if let Some(mean) = &self.mean {
+            s.first.iter_mut().zip(mean).for_each(|(x, m)| *x -= m);
+        }
+        signed(&s.first, &self.signs[..wide], &mut s.a);
+        s.first.copy_from_slice(hadamard(&mut s.a, &mut s.b));
+        for (out, signs) in s.score.chunks_mut(wide).zip(self.signs[wide..].chunks(wide)) {
+            signed(&s.first, signs, &mut s.a);
+            let y = hadamard(&mut s.a, &mut s.b);
+            let n = out.len();
+            out.copy_from_slice(&y[..n]);
+        }
+        largest(&s.score, &mut s.order)
+    }
+}
+
+/// The mean of the vectors of `dims` numbers in `vecs`, from at most 4,096 of them spread evenly. 1,000 are enough
+/// wherever this was tested (`bench/embeddings/CENTRE.md`).
+pub fn mean(vecs: &[f32], dims: usize) -> Vec<f32> {
+    assert!(dims > 0 && !vecs.is_empty() && vecs.len().is_multiple_of(dims), "vectors must have {dims} numbers each");
+    let n = vecs.len() / dims;
+    let take = n.min(4096);
+    let mut sum = vec![0.0f64; dims];
+    for k in 0..take {
+        let at = (k as u128 * n as u128 / take as u128) as usize * dims;
+        sum.iter_mut().zip(&vecs[at..at + dims]).for_each(|(s, &x)| *s += x as f64);
+    }
+    sum.iter().map(|s| (s / take as f64) as f32).collect()
+}
+
+fn signed(x: &[f32], signs: &[f32], out: &mut [f32]) {
+    for ((o, x), s) in out.iter_mut().zip(x).zip(signs) {
+        *o = x * s;
+    }
+}
+
+/// The Hadamard transform, unscaled, with its outputs in a fixed shuffled order. `y` is scratch; the result is in either.
+fn hadamard<'a>(mut x: &'a mut [f32], mut y: &'a mut [f32]) -> &'a [f32] {
+    let n = x.len();
+    let mut left = n.trailing_zeros();
+    if left % 2 == 1 {
+        let (p, q) = y.split_at_mut(n / 2);
+        for ((v, p), q) in x.as_chunks::<2>().0.iter().zip(p).zip(q) {
+            (*p, *q) = (v[0] + v[1], v[0] - v[1]);
+        }
+        std::mem::swap(&mut x, &mut y);
+        left -= 1;
+    }
+    while left > 0 {
+        let (lo, hi) = y.split_at_mut(n / 2);
+        let ((p, q), (r, s)) = (lo.split_at_mut(n / 4), hi.split_at_mut(n / 4));
+        for ((((v, p), q), r), s) in x.as_chunks::<4>().0.iter().zip(p).zip(q).zip(r).zip(s) {
+            let (a, b, c, d) = (v[0] + v[1], v[0] - v[1], v[2] + v[3], v[2] - v[3]);
+            (*p, *q, *r, *s) = (a + c, b + d, a - c, b - d);
+        }
+        std::mem::swap(&mut x, &mut y);
+        left -= 2;
+    }
+    x
+}
+
+/// The bits of the 160 largest scores. Looks only at those above 1.25 standard deviations, if they suffice.
+fn largest(score: &[f32], order: &mut [u64]) -> [u8; 256] {
+    const KEEP: usize = 160;
+    let key = |x: f32, j: usize| {
+        let b = x.to_bits();
+        ((if b >> 31 == 1 { !b } else { b | 1 << 31 }) as u64) << 32 | j as u64
+    };
+    let mut squares = [0.0f32; 16];
+    for c in score.as_chunks::<16>().0 {
+        for k in 0..16 {
+            squares[k] += c[k] * c[k];
+        }
+    }
+    let cut = 1.25 * (squares.iter().sum::<f32>() / score.len() as f32).sqrt();
+    let mut n = 0;
+    for (j, &x) in score.iter().enumerate() {
+        order[n] = key(x, j);
+        n += (x > cut) as usize;
+    }
+    if n < KEEP {
+        n = score.len();
+        score.iter().enumerate().for_each(|(j, &x)| order[j] = key(x, j));
+    }
+    if n > KEEP {
+        order[..n].select_nth_unstable(n - KEEP);
+    }
+    let mut out = [0u8; 256];
+    for &e in &order[n - KEEP..n] {
+        let bit = e as u32 as usize;
+        out[bit >> 3] |= 1 << (bit & 7);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,5 +489,55 @@ mod tests {
         assert_ne!(text_shingles("a b", 3), text_shingles("a c", 3));
         assert_eq!(text_shingles("a b", 3), text_shingles("A  B", 3));
         assert!(text_shingles("", 3).is_empty());
+    }
+
+    /// Normal values, from sums of uniform ones.
+    fn normal(n: usize, seed: u64) -> Vec<f32> {
+        let u = |k: u64| (mix64(seed << 40 | k) >> 40) as f32 / (1u64 << 24) as f32;
+        (0..n as u64).map(|i| (0..12).map(|k| u(i * 12 + k)).sum::<f32>() - 6.0).collect()
+    }
+
+    #[test]
+    fn dense_keeps_160_bits_for_any_width_and_value() {
+        for d in [1, 3, 64, 100, 384, 1000, 1024, 1536, 4096] {
+            let code = Dense::new(d);
+            for x in [normal(d, 5), vec![0.0; d], vec![1.0; d], vec![f32::NAN; d]] {
+                let r = code.row(&x);
+                assert_eq!(shared(&r, &r), 160);
+            }
+        }
+    }
+
+    #[test]
+    fn dense_ranks_by_cosine_even_with_a_ruling_dimension() {
+        let (a, b, other) = (normal(1024, 1), normal(1024, 2), normal(1024, 3));
+        let mixed = |w: f32| -> Vec<f32> { a.iter().zip(&b).map(|(a, b)| a * w + b * (1.0 - w * w).sqrt()).collect() };
+        let code = Dense::new(1024);
+        let near = |x: &[f32]| shared(&code.row(&a), &code.row(x));
+        let s = [near(&mixed(0.95)), near(&mixed(0.8)), near(&mixed(0.5)), near(&other)];
+        assert!(s[0] > s[1] && s[1] > s[2] && s[2] > s[3] && s[0] > 80 && s[3] < 35, "{s:?}");
+        let spiky = |x: &[f32]| { let mut x = x.to_vec(); x[7] = 90.0; code.row(&x) };
+        assert!(shared(&spiky(&a), &spiky(&other)) > shared(&code.row(&a), &code.row(&other)) + 40);
+    }
+
+    #[test]
+    fn centring_removes_a_shared_mean() {
+        let base = normal(384, 9);
+        let vecs: Vec<f32> = (0..300).flat_map(|i| normal(384, 100 + i).into_iter().zip(&base).map(|(x, m)| x + 2.0 * m).collect::<Vec<_>>()).collect();
+        let typical = |rows: &[[u8; 256]]| (0..299).map(|i| shared(&rows[i], &rows[i + 1])).sum::<u32>() as f64 / 299.0;
+        let m = mean(&vecs, 384);
+        let code = Dense::centred(m.clone());
+        assert_eq!(code.mean(), Some(&m[..]));
+        let (plain, centred) = (typical(&Dense::new(384).rows(&vecs, 3)), typical(&code.rows(&vecs, 3)));
+        assert!(plain > 60.0 && centred < 20.0, "{plain} {centred}"); // chance is 12.5
+        let by_hand: Vec<f32> = vecs[..384].iter().zip(&m).map(|(x, m)| x - m).collect();
+        assert_eq!(code.row(&vecs[..384]), Dense::new(384).row(&by_hand));
+        assert_eq!(code.rows(&vecs, 1), code.rows(&vecs, 7));
+    }
+
+    #[test]
+    #[should_panic(expected = "wrong number of dimensions")]
+    fn dense_refuses_a_vector_of_another_width() {
+        Dense::new(384).row(&[0.0; 383]);
     }
 }

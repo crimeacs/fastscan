@@ -1,0 +1,12 @@
+{"kind":"scale","code":"fly","how":"every pair","rows":80000,"least":0.300,"wall":4.734,"cpu":31.033,"pairs":140709,"same":0.7926,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":80000,"least":0.300,"wall":1.039,"cpu":5.987,"pairs":140564,"same":0.7922,"scored":30157,"of_exact":0.9990}
+{"kind":"scale","code":"fly","how":"every pair","rows":80000,"least":0.350,"wall":4.805,"cpu":31.187,"pairs":74665,"same":0.6356,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":80000,"least":0.350,"wall":0.366,"cpu":1.948,"pairs":74629,"same":0.6355,"scored":30157,"of_exact":0.9995}
+{"kind":"scale","code":"fly","how":"every pair","rows":80000,"least":0.400,"wall":4.911,"cpu":31.903,"pairs":39532,"same":0.4662,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":80000,"least":0.400,"wall":0.229,"cpu":1.168,"pairs":39527,"same":0.4662,"scored":30157,"of_exact":0.9999}
+{"kind":"scale","code":"fly","how":"every pair","rows":80000,"least":0.500,"wall":4.889,"cpu":31.999,"pairs":13328,"same":0.2239,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":80000,"least":0.500,"wall":0.053,"cpu":0.257,"pairs":13199,"same":0.2222,"scored":30157,"of_exact":0.9903}
+{"kind":"scale","code":"fly","how":"every pair","rows":80000,"least":0.600,"wall":5.207,"cpu":33.841,"pairs":4986,"same":0.0993,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":80000,"least":0.600,"wall":0.029,"cpu":0.151,"pairs":4968,"same":0.0990,"scored":30157,"of_exact":0.9964}
+{"kind":"scale","code":"fly","how":"every pair","rows":80000,"least":0.800,"wall":5.464,"cpu":35.096,"pairs":455,"same":0.0106,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":80000,"least":0.800,"wall":0.010,"cpu":0.052,"pairs":450,"same":0.0104,"scored":30157,"of_exact":0.9890}

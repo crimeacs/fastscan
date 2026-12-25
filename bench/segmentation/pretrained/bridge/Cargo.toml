@@ -1,0 +1,16 @@
+[package]
+name = "bridge"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+fastscan = { package = "fastscan-cli", path = "../../../.." }
+
+[workspace]
+
+[profile.release]
+lto = "thin"

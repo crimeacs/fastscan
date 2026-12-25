@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Centring for fastscan</title>
+<meta name="claude:search" content="A one-page decision brief, made for a phone, on whether fastscan should subtract the mean from embeddings and use a cheaper encoder. It gives the answer first, then what existed before, results, implications and a decision with three options. White page with solid vermilion bars.">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f6efec);--soft:light-dark(#595552,#b9aca6);--line:light-dark(#dcd8d5,#3b302b);--hot:#ff4a1c;--rest:light-dark(#111,#8d7f78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Instrument Sans",-apple-system,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header,section{padding:32px max(5vw,20px)}header>*,section>*{max-width:660px;margin-inline:auto}
+section{border-top:1px solid var(--line)}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(40px,11vw,52px);margin-block:0 14px}h2{font-size:32px;margin-block:2px 14px}h3{font-size:18px;line-height:1.3;margin-block:28px 8px}
+p{margin-block:0 14px}.k{font-size:15px;font-weight:600;color:var(--soft);margin-bottom:0}.s{font-size:14px;line-height:1.4;color:var(--soft)}
+a{color:inherit;text-underline-offset:3px}
+.bars{margin-block:22px 12px}.bars p{display:flex;justify-content:space-between;gap:12px;margin:12px 0 4px;font-size:15px;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
+.bars i{display:block;height:20px;border-radius:0 4px 4px 0;background:var(--rest)}.bars i.x{background:var(--hot)}
+header .bars{margin-right:calc(-1*max(5vw,20px))}header .bars p{margin-right:max(5vw,20px)}header .bars i{height:34px}
+@media(min-width:760px){header .bars{margin-right:auto}header .bars p{margin-right:0}}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.3;margin-block:12px;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--soft);font-weight:600;vertical-align:bottom}th,td{padding:10px 0 10px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left;padding-left:0}
+ul{padding-left:20px;margin-block:0 14px}li{margin-bottom:9px}
+.go{background:var(--hot);color:#140500;border:0}.go .k,.go .s{color:inherit}
+.o{border-top:1px solid #1405004d;padding-block:16px 2px}.o h3{margin-top:0}
+</style></head><body>
+<header>
+<h1>Add centring to fastscan, but leave it off by default</h1>
+<p>Centring means subtracting the average vector first. Together with a cheaper encoder, it cuts the cost of finding close matches among embeddings about sixfold, and puts fastscan ahead of FAISS there.</p>
+<div class="bars" role="img" aria-label="Cost: fastscan today 25.8, FAISS 9.6, fastscan with both changes 4.0">
+<p><span>fastscan as it is</span><span>25.8</span></p><i style="width:100%"></i>
+<p><span>FAISS, approximate index</span><span>9.6</span></p><i style="width:37.2%"></i>
+<p><span>fastscan with both changes</span><span>4.0</span></p><i class="x" style="width:15.5%"></i>
+</div>
+<p class="s">Billions of CPU cycles, encoding included, for 80,000 questions at a limit that keeps half of the known duplicates. At a limit that keeps 90%, FAISS still wins: 10 against 51.</p>
+</header>
+
+<section><p class="k">What was</p><h2>The idea is old. fastscan did not use it</h2>
+<ul>
+<li><b>Embeddings share a large average.</b> <a href="https://arxiv.org/abs/1702.01417v2">Mu and Viswanath (2018)</a> showed that removing it, and a few top directions, improves word vectors.</li>
+<li><b>Search engines already centre.</b> <a href="https://www.elastic.co/search-labs/blog/rabitq-explainer-101">Elastic’s binary quantization</a> measures vectors from their average before making bits.</li>
+<li><b>fastscan’s encoder, <code>fly_f32</code>,</b> follows the <a href="https://arxiv.org/pdf/1812.01844">fruit fly hash</a>: many random sums, keep the largest. It does not centre.</li>
+<li><b>The cheaper encoder</b> uses fast Hadamard rotations, known from <a href="https://arxiv.org/abs/1509.02897">hashing work of 2015</a>. We built ours earlier, for language model weights.</li>
+<li><b>I had to correct myself.</b> My first comparison left encoding out. With it, <code>fly_f32</code> loses to FAISS at every limit tested.</li>
+</ul>
+<p>So neither idea is a discovery. What is new to us is how much they matter inside fastscan.</p></section>
+
+<section><p class="k">Results</p><h2>It helped five sets, left two alone and harmed one</h2>
+<h3>1. The search gets cheaper</h3>
+<table><thead><tr><th>Vectors</th><th>As they are</th><th>Centred</th></tr></thead><tbody>
+<tr><td>Questions, Qwen3</td><td>5.3</td><td>2.7</td></tr>
+<tr><td>Questions, Gemma</td><td>4.3</td><td>2.0</td></tr>
+<tr><td>Questions mixed with code</td><td>33</td><td>13</td></tr>
+<tr><td>Model activations</td><td>88</td><td>4.5</td></tr>
+<tr><td>Token embeddings, Ministral</td><td>6.3</td><td>5.5</td></tr>
+<tr><td>Model weights, two sets</td><td>2.9</td><td>2.8</td></tr>
+<tr><td>Token embeddings, Qwen3</td><td>9.0</td><td>harmed</td></tr>
+</tbody></table>
+<p class="s">Billions of cycles, search only, 20,000 rows, keeping 90% of the wanted pairs (weights: 50%). Activations found 87% instead of 90%; at equal recall the saving stays. On token embeddings and weights fastscan found only 17 to 60% of the wanted pairs, centred or not. In the harmed set, nearly 5 times as many pairs pass the limit.</p>
+<h3>2. The cheaper encoder finds as much</h3>
+<div class="bars" role="img" aria-label="Encoding one row: fly_f32 150,000 cycles, new encoder 14,000">
+<p><span>fly_f32, cycles per row</span><span>150,000</span></p><i style="width:100%"></i>
+<p><span>New encoder</span><span>14,000</span></p><i class="x" style="width:9.3%"></i></div>
+<h3>3. The average is easy to get, and easy to get wrong</h3>
+<ul>
+<li>1,000 rows give as good an average as all rows.</li>
+<li>If only half the rows are centred, the search costs 8.9 instead of 5.3.</li>
+<li>If the two halves use averages from different topics, it costs 22.</li>
+</ul>
+<h3>4. A hidden switch can hide the gain</h3>
+<p>Below a similarity limit of 0.48, fastscan changes to a slower, more thorough search. Centring lowers all similarities, so it can cross that line. At 320,000 rows this made centring with <code>fly_f32</code> look 4 times worse. With the same search on both sides, centring won every time.</p>
+<p class="s">Two text models, one kind of labelled text, one Mac, mostly single runs. No image or sound embeddings. FAISS was not tuned.</p></section>
+
+<section><p class="k">Implications</p><h2>Embeddings become usable, for close matches</h2>
+<ul>
+<li><b>fastscan’s place is close matches.</b> For loose ones, use FAISS.</li>
+<li><b>Centring must be a choice.</b> It changes which rows count as near: 85 to 99% of nearest neighbours stay the same, but only 70% in the harmed set.</li>
+<li><b>The average belongs with the data.</b> Every query must reuse it, and old limits must be set again. A limit of 0.33 becomes about 0.26.</li>
+<li><b>It opens a door for segmentation.</b> Pretrained vectors did well on soundscapes, Python projects and plays. fastscan can now take such vectors cheaply. Whether that improves segmentation is untested.</li>
+</ul></section>
+
+<section class="go"><p class="k">Decision, taken 24 December</p><h2>You chose A, and it is done</h2>
+<p>The new encoder, <code>encode::Dense</code>, is in the source with an optional average. In segmentation the pretrained vectors gave the gain, and centring added little: <a href="https://claude.ai/artifact/2Vjuz5xYq8VXKyihpYJdb9">Pretrained vectors for segmentation</a>. The options as they stood:</p>
+<div class="o"><h3>A. Add the new encoder with an optional average, then try it on segmentation. Recommended</h3>
+<p>The gain is measured, and it serves your main interest: colouring recordings by similarity, live. <code>fly_f32</code> stays, so old codes keep working. The first test is pretrained vectors on the segmentation recordings.</p>
+<p class="s">Risk: those test recordings are already used, so a win there needs new recordings to confirm it.</p></div>
+<div class="o"><h3>B. Do A, and let callers choose the fast or thorough search</h3>
+<p>At 320,000 rows and a limit of 0.41, the fast search cost 3.1 instead of 27 and missed 5% of pairs. I proposed this earlier, but would now wait until a real use needs it.</p></div>
+<div class="o"><h3>C. Leave the source as it is</h3>
+<p>Nothing breaks, but embeddings stay about six times more expensive than they need to be.</p></div>
+<p>No reply is needed. B was not approved. The encoder is not committed or released.</p></section>
+</body></html>

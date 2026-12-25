@@ -1,0 +1,9 @@
+{"kind":"encode","code":"onebit","rows":320000,"gcycles":0.882,"ginstructions":3.523,"wall":0.037}
+{"kind":"encode","code":"conj","rows":320000,"gcycles":15.493,"ginstructions":39.680,"wall":0.540}
+{"kind":"encode","code":"fly","rows":320000,"gcycles":48.203,"ginstructions":82.309,"wall":1.676}
+{"kind":"encode","code":"onebit","rows":320000,"gcycles":0.825,"ginstructions":3.547,"wall":0.036}
+{"kind":"encode","code":"conj","rows":320000,"gcycles":15.138,"ginstructions":39.684,"wall":0.538}
+{"kind":"encode","code":"fly","rows":320000,"gcycles":48.062,"ginstructions":82.311,"wall":1.690}
+{"kind":"encode","code":"onebit","rows":320000,"gcycles":0.839,"ginstructions":3.537,"wall":0.038}
+{"kind":"encode","code":"conj","rows":320000,"gcycles":15.742,"ginstructions":39.728,"wall":0.592}
+{"kind":"encode","code":"fly","rows":320000,"gcycles":48.095,"ginstructions":82.331,"wall":1.691}

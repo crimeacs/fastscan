@@ -1,0 +1,25 @@
+{"kind":"scale","keep":0.8,"code":"fly","how":"fastscan","rows":80000,"least":0.285,"wall":1.983,"cpu":11.135,"pairs":175500,"same":0.8366,"scored":30157,"of_exact":-1.0000}
+{"kind":"scale","keep":0.8,"code":"sae","how":"fastscan","rows":80000,"least":0.267,"wall":5.090,"cpu":21.687,"pairs":322844,"same":0.8565,"scored":30157,"of_exact":-1.0000}
+{"kind": "scale", "keep": 0.8, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "wall": 2.695, "cpu": 4.69, "pairs": 153174, "same": 0.8142, "scored": 30157}
+{"kind": "scale", "keep": 0.8, "code": "1-bit", "how": "FAISS IVF 32", "rows": 80000, "wall": 3.089, "cpu": 6.629, "pairs": 154822, "same": 0.8214, "scored": 30157}
+{"kind": "scale", "keep": 0.8, "code": "float", "how": "FAISS IVF 4", "rows": 80000, "wall": 3.29, "cpu": 8.248, "pairs": 142682, "same": 0.8084, "scored": 30157}
+{"kind": "scale", "keep": 0.8, "code": "float", "how": "FAISS IVF 16", "rows": 80000, "wall": 6.145, "cpu": 25.554, "pairs": 145782, "same": 0.8179, "scored": 30157}
+{"kind":"scale","keep":0.65,"code":"fly","how":"fastscan","rows":80000,"least":0.339,"wall":0.411,"cpu":2.327,"pairs":85697,"same":0.6740,"scored":30157,"of_exact":-1.0000}
+{"kind":"scale","keep":0.65,"code":"sae","how":"fastscan","rows":80000,"least":0.320,"wall":4.085,"cpu":19.084,"pairs":128986,"same":0.7193,"scored":30157,"of_exact":-1.0000}
+{"kind": "scale", "keep": 0.65, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "wall": 2.63, "cpu": 4.954, "pairs": 83819, "same": 0.6713, "scored": 30157}
+{"kind": "scale", "keep": 0.65, "code": "1-bit", "how": "FAISS IVF 32", "rows": 80000, "wall": 3.39, "cpu": 6.846, "pairs": 84371, "same": 0.6757, "scored": 30157}
+{"kind": "scale", "keep": 0.65, "code": "float", "how": "FAISS IVF 4", "rows": 80000, "wall": 3.143, "cpu": 8.044, "pairs": 80501, "same": 0.6671, "scored": 30157}
+{"kind": "scale", "keep": 0.65, "code": "float", "how": "FAISS IVF 16", "rows": 80000, "wall": 5.941, "cpu": 24.445, "pairs": 81518, "same": 0.6731, "scored": 30157}
+{"kind":"scale","keep":0.5,"code":"fly","how":"fastscan","rows":80000,"least":0.385,"wall":0.252,"cpu":1.347,"pairs":48921,"same":0.5223,"scored":30157,"of_exact":-1.0000}
+{"kind":"scale","keep":0.5,"code":"sae","how":"fastscan","rows":80000,"least":0.376,"wall":2.669,"cpu":11.469,"pairs":60693,"same":0.5532,"scored":30157,"of_exact":-1.0000}
+{"kind": "scale", "keep": 0.5, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "wall": 2.728, "cpu": 4.806, "pairs": 48019, "same": 0.5237, "scored": 30157}
+{"kind": "scale", "keep": 0.5, "code": "1-bit", "how": "FAISS IVF 32", "rows": 80000, "wall": 3.143, "cpu": 6.719, "pairs": 48241, "same": 0.5263, "scored": 30157}
+{"kind": "scale", "keep": 0.5, "code": "float", "how": "FAISS IVF 4", "rows": 80000, "wall": 3.242, "cpu": 8.264, "pairs": 45819, "same": 0.517, "scored": 30157}
+{"kind": "scale", "keep": 0.5, "code": "float", "how": "FAISS IVF 16", "rows": 80000, "wall": 5.702, "cpu": 24.429, "pairs": 46183, "same": 0.5205, "scored": 30157}
+{"kind":"scale","keep":0.25,"code":"fly","how":"fastscan","rows":80000,"least":0.475,"wall":0.147,"cpu":0.723,"pairs":17801,"same":0.2801,"scored":30157,"of_exact":-1.0000}
+{"kind":"scale","keep":0.25,"code":"sae","how":"fastscan","rows":80000,"least":0.488,"wall":0.186,"cpu":0.943,"pairs":19088,"same":0.2885,"scored":30157,"of_exact":-1.0000}
+{"kind":"scale","keep":0.25,"code":"onebit","how":"fastscan","rows":80000,"least":0.730,"wall":31.430,"cpu":156.658,"pairs":16580,"same":0.2689,"scored":30157,"of_exact":-1.0000}
+{"kind": "scale", "keep": 0.25, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "wall": 2.551, "cpu": 4.79, "pairs": 17006, "same": 0.2738, "scored": 30157}
+{"kind": "scale", "keep": 0.25, "code": "1-bit", "how": "FAISS IVF 32", "rows": 80000, "wall": 3.465, "cpu": 6.968, "pairs": 17051, "same": 0.2748, "scored": 30157}
+{"kind": "scale", "keep": 0.25, "code": "float", "how": "FAISS IVF 4", "rows": 80000, "wall": 3.195, "cpu": 7.946, "pairs": 16325, "same": 0.2669, "scored": 30157}
+{"kind": "scale", "keep": 0.25, "code": "float", "how": "FAISS IVF 16", "rows": 80000, "wall": 6.385, "cpu": 25.535, "pairs": 16387, "same": 0.2681, "scored": 30157}

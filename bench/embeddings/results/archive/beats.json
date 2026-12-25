@@ -1,0 +1,1 @@
+{"encoder": "sl-BEATs 1.5", "dims": 768, "archive": 97424, "queries": 1000, "held recordings": 7, "cosine for matches per query": {"1": 0.915, "10": 0.8889, "100": 0.8349, "1000": 0.6511}}

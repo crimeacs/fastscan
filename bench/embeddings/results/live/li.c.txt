@@ -1,0 +1,1 @@
+  319000 rows, limit 0.26: insert 0.0499 M cycles 0.0621 M instr | query 1.2372 M cycles 1.0779 M instr, 10250 of 10851 pairs (94.5%) | scan codes 8.6071 M cycles 39.3008 M instr | scan signs 4.0929 M cycles (20443)

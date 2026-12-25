@@ -1,0 +1,12 @@
+{
+ "rule": "Own limit, 0.5 deviations, one setting for all sound models, chosen on tuning sets only. Main test: sl-BEATs, per test set, minus the frozen running averages of field/plan.json; a difference counts if its 95% bootstrap interval over recordings leaves out 0. Other models: description. The test sets were scored before with other rules, never with this one.",
+ "above": 0.5,
+ "code": {
+  "final.py": "23945d4b19a5d595",
+  "grid.py": "be61051b88501f87",
+  "rule/src/live.rs": "2555f4e8399fd12c",
+  "rule/src/study.rs": "19457b83516a0d9e",
+  "../field/live.py": "6c849b703dbbab97",
+  "../field/labels.py": "69194a8abfb04cbf"
+ }
+}

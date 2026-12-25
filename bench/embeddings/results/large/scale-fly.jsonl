@@ -1,0 +1,8 @@
+{"kind":"scale","code":"fly","how":"every pair","rows":20000,"least":0.250,"wall":0.408,"cpu":2.167,"pairs":35066,"same":0.9060,"scored":8235,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":20000,"least":0.250,"wall":0.407,"cpu":1.891,"pairs":34793,"same":0.9043,"scored":8235,"of_exact":0.9922}
+{"kind":"scale","code":"fly","how":"every pair","rows":40000,"least":0.250,"wall":1.632,"cpu":8.756,"pairs":104949,"same":0.8992,"scored":10654,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":40000,"least":0.250,"wall":1.269,"cpu":5.876,"pairs":104028,"same":0.8973,"scored":10654,"of_exact":0.9912}
+{"kind":"scale","code":"fly","how":"every pair","rows":80000,"least":0.250,"wall":6.649,"cpu":34.583,"pairs":307504,"same":0.9157,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":80000,"least":0.250,"wall":5.172,"cpu":24.228,"pairs":304765,"same":0.9139,"scored":30157,"of_exact":0.9911}
+{"kind":"scale","code":"fly","how":"every pair","rows":160000,"least":0.250,"wall":23.968,"cpu":136.571,"pairs":889458,"same":0.9232,"scored":57624,"of_exact":1.0000}
+{"kind":"scale","code":"fly","how":"fastscan","rows":160000,"least":0.250,"wall":25.228,"cpu":103.873,"pairs":881069,"same":0.9216,"scored":57624,"of_exact":0.9906}

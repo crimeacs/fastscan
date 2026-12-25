@@ -1,0 +1,20 @@
+faiss 1.16.1, 24000 rows, pairs [241, 2453, 24601, 243334]
+sq8 256: train 0.1758, insert 0.0397 M cycles 0.1021 M instr a row
+sq8 256 probe 1: M cycles / M instr / found % at each cosine  0.0699/0.2561/65.1  0.0752/0.2552/46.6  0.0738/0.2556/29.8  0.0765/0.2577/19.2
+sq8 256 probe 2: M cycles / M instr / found % at each cosine  0.1107/0.4145/84.6  0.1111/0.4150/71.7  0.1100/0.4149/47.3  0.1139/0.4192/31.4
+sq8 256 probe 4: M cycles / M instr / found % at each cosine  0.1815/0.7204/98.8  0.1812/0.7204/91.5  0.1819/0.7209/68.6  0.1870/0.7259/45.8
+sq8 256 probe 8: M cycles / M instr / found % at each cosine  0.3212/1.3107/100.0  0.3153/1.3103/98.8  0.3198/1.3125/89.9  0.3264/1.3191/63.3
+sq8 256 probe 16: M cycles / M instr / found % at each cosine  0.5628/2.3833/100.0  0.5644/2.3834/100.0  0.5623/2.3840/99.3  0.5727/2.3945/83.8
+sq8 256 probe 32: M cycles / M instr / found % at each cosine  1.0461/4.5215/100.0  1.0536/4.5207/100.0  1.0672/4.5263/100.0  1.0661/4.5358/99.5
+sq8 256 probe 64: M cycles / M instr / found % at each cosine  1.9802/8.4866/100.0  1.9669/8.4846/100.0  1.9782/8.4866/100.0  1.9779/8.4961/100.0
+sq8 256 probe 128: M cycles / M instr / found % at each cosine  3.6840/15.8312/100.0  3.6844/15.8267/100.0  3.6716/15.8271/100.0  3.6949/15.8421/100.0
+WARNING clustering 24000 points to 1024 centroids: please provide at least 39936 training points
+sq8 1024: train 1.6824, insert 0.1551 M cycles 0.3699 M instr a row
+sq8 1024 probe 1: M cycles / M instr / found % at each cosine  0.1628/0.3994/46.1  0.1660/0.3991/28.1  0.1592/0.3981/13.3  0.1614/0.3986/6.1
+sq8 1024 probe 2: M cycles / M instr / found % at each cosine  0.1716/0.4372/67.2  0.1684/0.4365/44.2  0.1725/0.4373/22.4  0.1713/0.4378/10.9
+sq8 1024 probe 4: M cycles / M instr / found % at each cosine  0.1968/0.5165/85.1  0.1927/0.5159/62.4  0.1942/0.5158/36.3  0.1882/0.5182/19.4
+sq8 1024 probe 8: M cycles / M instr / found % at each cosine  0.2355/0.6694/95.4  0.2297/0.6680/82.3  0.2337/0.6688/53.7  0.2369/0.6727/32.3
+sq8 1024 probe 16: M cycles / M instr / found % at each cosine  0.3008/0.9601/100.0  0.3103/0.9595/94.9  0.3044/0.9611/72.2  0.3091/0.9658/47.8
+sq8 1024 probe 32: M cycles / M instr / found % at each cosine  0.4351/1.5267/100.0  0.4520/1.5262/99.8  0.4436/1.5264/92.2  0.4573/1.5354/64.1
+sq8 1024 probe 64: M cycles / M instr / found % at each cosine  0.7241/2.5989/100.0  0.7347/2.5995/100.0  0.7429/2.6020/99.7  0.7373/2.6106/84.4
+sq8 1024 probe 128: M cycles / M instr / found % at each cosine  1.2919/4.6999/100.0  1.2982/4.6990/100.0  1.2904/4.7061/100.0  1.3078/4.7111/99.8

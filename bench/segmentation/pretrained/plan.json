@@ -1,0 +1,259 @@
+{
+ "rule": "better: the 95% bootstrap interval of the difference over recordings is above 0; worse: below 0; else no clear difference",
+ "code": {
+  "score.py": "5bf2704d133ca16f",
+  "seg.py": "134f932eda42b835",
+  "run.py": "5b8af7004f7653d1",
+  "domains.py": "83bc80a1c3c30b06",
+  "encode.rs": "0dafc64e953dab8b",
+  "clean.py": "6fcf3d9ba9ecfbc7"
+ },
+ "settings": {
+  "soundscapes": {
+   "new encoder": {
+    "setting": [
+     0.95,
+     0.1,
+     0.3
+    ],
+    "tuning": 0.7807870652359432
+   },
+   "new encoder, centred": {
+    "setting": [
+     0.9,
+     1.0,
+     0.3
+    ],
+    "tuning": 0.8017762193975537
+   },
+   "fly_f32": {
+    "setting": [
+     0.8,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.7669999656698621
+   },
+   "fly_f32, centred": {
+    "setting": [
+     0.9,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.788761117777262
+   },
+   "no fingerprints": {
+    "setting": [
+     0.7,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.7901431803342586
+   },
+   "no fingerprints, centred": {
+    "setting": [
+     0.9,
+     1.0,
+     0.3
+    ],
+    "tuning": 0.817727023619378
+   }
+  },
+  "code projects": {
+   "new encoder": {
+    "setting": [
+     0.98,
+     1.0,
+     3.0
+    ],
+    "tuning": 0.6246518209649996
+   },
+   "new encoder, centred": {
+    "setting": [
+     0.98,
+     1.0,
+     3.0
+    ],
+    "tuning": 0.6324474730877616
+   },
+   "fly_f32": {
+    "setting": [
+     0.99,
+     0.1,
+     1.0
+    ],
+    "tuning": 0.635195677699874
+   },
+   "fly_f32, centred": {
+    "setting": [
+     0.98,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.6322723470629208
+   },
+   "no fingerprints": {
+    "setting": [
+     0.98,
+     1.0,
+     3.0
+    ],
+    "tuning": 0.6293548459729743
+   },
+   "no fingerprints, centred": {
+    "setting": [
+     0.98,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.629533766194809
+   }
+  },
+  "code languages": {
+   "new encoder": {
+    "setting": [
+     0.95,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.596439824680876
+   },
+   "new encoder, centred": {
+    "setting": [
+     0.98,
+     1.0,
+     0.3
+    ],
+    "tuning": 0.6045422354925933
+   },
+   "fly_f32": {
+    "setting": [
+     0.98,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.597697742620542
+   },
+   "fly_f32, centred": {
+    "setting": [
+     0.95,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.6127706209933184
+   },
+   "no fingerprints": {
+    "setting": [
+     0.98,
+     1.0,
+     0.3
+    ],
+    "tuning": 0.5974572781904085
+   },
+   "no fingerprints, centred": {
+    "setting": [
+     0.98,
+     1.0,
+     0.3
+    ],
+    "tuning": 0.6100536633440021
+   }
+  },
+  "plays": {
+   "new encoder": {
+    "setting": [
+     0.999,
+     1.0,
+     3.0
+    ],
+    "tuning": 0.18717204897523365
+   },
+   "new encoder, centred": {
+    "setting": [
+     0.999,
+     1.0,
+     1.0
+    ],
+    "tuning": 0.16342503935215627
+   },
+   "fly_f32": {
+    "setting": [
+     0.999,
+     1.0,
+     3.0
+    ],
+    "tuning": 0.18144964228163227
+   },
+   "fly_f32, centred": {
+    "setting": [
+     0.999,
+     1.0,
+     3.0
+    ],
+    "tuning": 0.20757568182962824
+   },
+   "no fingerprints": {
+    "setting": [
+     0.999,
+     1.0,
+     3.0
+    ],
+    "tuning": 0.19354699831048883
+   },
+   "no fingerprints, centred": {
+    "setting": [
+     0.995,
+     1.0,
+     3.0
+    ],
+    "tuning": 0.2063358647587936
+   }
+  }
+ },
+ "choice": {
+  "soundscapes": "new encoder, centred",
+  "code projects": "new encoder, centred",
+  "code languages": "new encoder, centred",
+  "plays": "new encoder"
+ },
+ "leader": {
+  "soundscapes": "grouped k6",
+  "code projects": "k25",
+  "code languages": "0.60",
+  "plays": "0.40"
+ },
+ "before": {
+  "soundscapes": {
+   "feature": "spectrum",
+   "setting": [
+    0.98,
+    0.3,
+    0.3
+   ]
+  },
+  "code projects": {
+   "feature": "code words",
+   "setting": [
+    0.995,
+    1.0,
+    1.0
+   ]
+  },
+  "code languages": {
+   "feature": "code words",
+   "setting": [
+    0.95,
+    1.0,
+    0.3
+   ]
+  },
+  "plays": {
+   "feature": "words",
+   "setting": [
+    0.999,
+    1.0,
+    3.0
+   ]
+  }
+ }
+}

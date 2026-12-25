@@ -1,0 +1,9 @@
+{"kind": "scale", "keep": 0.8, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.831, "ginstructions": 37.037, "on_fast_cores": 0.583, "wall": 1.413, "pairs": 153174, "same": 0.8142, "scored": 30157}
+{"kind": "scale", "keep": 0.8, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 10.372, "ginstructions": 37.008, "on_fast_cores": 0.446, "wall": 1.51, "pairs": 153174, "same": 0.8142, "scored": 30157}
+{"kind": "scale", "keep": 0.8, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.971, "ginstructions": 37.012, "on_fast_cores": 0.531, "wall": 1.511, "pairs": 153174, "same": 0.8142, "scored": 30157}
+{"kind": "scale", "keep": 0.65, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.53, "ginstructions": 37.042, "on_fast_cores": 0.712, "wall": 1.22, "pairs": 83819, "same": 0.6713, "scored": 30157}
+{"kind": "scale", "keep": 0.65, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.139, "ginstructions": 37.014, "on_fast_cores": 0.749, "wall": 1.181, "pairs": 83819, "same": 0.6713, "scored": 30157}
+{"kind": "scale", "keep": 0.65, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.26, "ginstructions": 37.013, "on_fast_cores": 0.766, "wall": 1.223, "pairs": 83819, "same": 0.6713, "scored": 30157}
+{"kind": "scale", "keep": 0.25, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.48, "ginstructions": 37.029, "on_fast_cores": 0.752, "wall": 1.248, "pairs": 17006, "same": 0.2738, "scored": 30157}
+{"kind": "scale", "keep": 0.25, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.169, "ginstructions": 37.038, "on_fast_cores": 0.772, "wall": 1.151, "pairs": 17006, "same": 0.2738, "scored": 30157}
+{"kind": "scale", "keep": 0.25, "code": "1-bit", "how": "FAISS IVF 8", "rows": 80000, "gcycles": 9.399, "ginstructions": 37.035, "on_fast_cores": 0.729, "wall": 1.272, "pairs": 17006, "same": 0.2738, "scored": 30157}

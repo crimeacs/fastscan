@@ -1,0 +1,4 @@
+{"kind":"scale","keep":0.9,"code":"onebit","how":"every pair","rows":20000,"least":0.566,"gcycles":3.676,"ginstructions":17.619,"on_fast_cores":0.472,"wall":0.158,"pairs":32590,"same":0.9001,"scored":8235,"of_exact":1.0000}
+{"kind":"scale","keep":0.9,"code":"onebit","how":"fastscan","rows":20000,"least":0.566,"gcycles":83.848,"ginstructions":334.450,"on_fast_cores":0.520,"wall":4.368,"pairs":32590,"same":0.9001,"scored":8235,"of_exact":1.0000}
+{"kind":"scale","keep":0.9,"code":"onebit","how":"every pair","rows":40000,"least":0.566,"gcycles":14.922,"ginstructions":70.484,"on_fast_cores":0.462,"wall":0.704,"pairs":96565,"same":0.8983,"scored":10654,"of_exact":1.0000}
+{"kind":"scale","keep":0.9,"code":"onebit","how":"fastscan","rows":40000,"least":0.566,"gcycles":363.704,"ginstructions":1381.717,"on_fast_cores":0.432,"wall":21.360,"pairs":96565,"same":0.8983,"scored":10654,"of_exact":1.0000}

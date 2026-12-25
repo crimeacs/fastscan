@@ -1,0 +1,6 @@
+qwen.1024
+1-bit limit 0.577 | every pair: 3.55 Gcycles (3.50-3.96) 17.22 Ginstructions duplicates 0.900 pairs 25978 | fastscan: 72.88 Gcycles (72.11-73.69) 290.07 Ginstructions duplicates 0.900 pairs 25978 | fastscan finds 1.0000 of exact
+fly limit 0.265 | every pair: 3.74 Gcycles (3.64-3.92) 17.22 Ginstructions duplicates 0.901 pairs 26521 | fastscan: 2.61 Gcycles (2.57-2.67) 10.03 Ginstructions duplicates 0.900 pairs 26400 | fastscan finds 0.9954 of exact
+gemma.768
+1-bit limit 0.590 | every pair: 3.84 Gcycles (3.62-3.96) 17.22 Ginstructions duplicates 0.900 pairs 28125 | fastscan: 63.96 Gcycles (63.35-64.32) 251.60 Ginstructions duplicates 0.900 pairs 28125 | fastscan finds 1.0000 of exact
+fly limit 0.270 | every pair: 3.80 Gcycles (3.70-3.95) 17.22 Ginstructions duplicates 0.904 pairs 30055 | fastscan: 2.42 Gcycles (2.36-2.45) 9.14 Ginstructions duplicates 0.904 pairs 29956 | fastscan finds 0.9967 of exact

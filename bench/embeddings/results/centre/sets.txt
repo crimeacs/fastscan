@@ -1,0 +1,17 @@
+qwen       dims 1024 | mean length / typical row 0.526 | uniform part of it 0.032 | top 8 dims hold 0.10 | top direction holds 0.031 of the rest
+gemma      dims 768 | mean length / typical row 0.650 | uniform part of it 0.032 | top 8 dims hold 0.20 | top direction holds 0.033 of the rest
+emb        dims 1024 | mean length / typical row 0.303 | uniform part of it 0.021 | top 8 dims hold 0.26 | top direction holds 0.010 of the rest
+resid      dims 1024 | mean length / typical row 0.510 | uniform part of it 0.034 | top 8 dims hold 0.90 | top direction holds 0.549 of the rest
+gate       dims 1024 | mean length / typical row 0.058 | uniform part of it 0.012 | top 8 dims hold 0.44 | top direction holds 0.005 of the rest
+out        dims 1024 | mean length / typical row 0.007 | uniform part of it 0.061 | top 8 dims hold 0.10 | top direction holds 0.008 of the rest
+mistral    dims 4096 | mean length / typical row 0.153 | uniform part of it 0.002 | top 8 dims hold 0.14 | top direction holds 0.012 of the rest
+cosine of the two means 0.3216004285364317
+mixed      dims 1024 | mean length / typical row 0.508 | uniform part of it 0.015 | top 8 dims hold 0.10 | top direction holds 0.194 of the rest
+overlap qwen 0.875
+overlap gemma 0.909
+overlap mixed 0.922
+overlap emb 0.695
+overlap mistral 0.97
+overlap resid 0.851
+overlap gate 0.939
+overlap out 0.993

@@ -1,0 +1,7 @@
+1136 words
+{"code": "onebit", "bits": 1024, "median": 0.108, "over03": 0.001, "over05": 0.0, "examples": ["i 0.30", "best 0.17", "in 0.13", "quora 0.11"]}
+{"code": "conj", "bits": 2043, "median": 0.075, "over03": 0.0, "over05": 0.0, "examples": ["quora 0.25", "quora 0.14", "god 0.10", "questions 0.08"]}
+{"code": "fly", "bits": 2048, "median": 0.101, "over03": 0.0, "over05": 0.0, "examples": ["quora 0.31", "girl 0.18", "people 0.13", "1000 0.10"]}
+{"code": "random", "bits": 2048, "median": 0.095, "over03": 0.0, "over05": 0.0, "examples": ["trump 0.34", "trump 0.18", "hillary 0.13", "attack 0.10"]}
+{"code": "sae", "bits": 2048, "median": 0.196, "over03": 0.31, "over05": 0.076, "examples": ["quora 0.89", "south 0.54", "mix 0.34", "jee 0.20"]}
+{"code": "sae shuffled", "bits": 2048, "median": -0.004, "over03": 0.0, "over05": 0.0, "examples": ["decision 0.07", "level 0.02", "weight 0.00", "snapchat -0.00"]}

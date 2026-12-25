@@ -1,0 +1,10 @@
+faiss 1.16.1, 24000 rows, pairs [287, 2826, 25177, 246383]
+hnsw 16: insert 0.6462 M cycles 0.7772 M instr a row
+hnsw 16 ef 16: M cycles / M instr / found % at each cosine  0.1495/0.1922  87.8 34.3 8.5 3.4
+hnsw 16 ef 32: M cycles / M instr / found % at each cosine  0.2188/0.2862  99.3 56.7 15.2 6.3
+hnsw 16 ef 64: M cycles / M instr / found % at each cosine  0.4248/0.4703  100.0 81.4 26.5 10.8
+hnsw 16 ef 128: M cycles / M instr / found % at each cosine  0.7809/0.8512  100.0 96.7 45.6 18.0
+hnsw 16 ef 256: M cycles / M instr / found % at each cosine  1.4784/1.7282  100.0 100.0 69.3 29.2
+hnsw 16 ef 512: M cycles / M instr / found % at each cosine  2.6460/4.1552  100.0 100.0 91.3 44.7
+hnsw 16 ef 1024: M cycles / M instr / found % at each cosine  6.0814/11.8803  100.0 100.0 100.0 67.8
+hnsw 16 ef 2048: M cycles / M instr / found % at each cosine  15.6774/38.1438  100.0 100.0 100.0 95.9

@@ -1,0 +1,50 @@
+{
+ "new encoder": {
+  "setting": [
+   0.95,
+   0.1,
+   0.3
+  ],
+  "tuning": 0.7807870652359432
+ },
+ "new encoder, centred": {
+  "setting": [
+   0.9,
+   1.0,
+   0.3
+  ],
+  "tuning": 0.8017762193975537
+ },
+ "fly_f32": {
+  "setting": [
+   0.8,
+   1.0,
+   1.0
+  ],
+  "tuning": 0.7669999656698621
+ },
+ "fly_f32, centred": {
+  "setting": [
+   0.9,
+   1.0,
+   1.0
+  ],
+  "tuning": 0.788761117777262
+ },
+ "no fingerprints": {
+  "setting": [
+   0.7,
+   1.0,
+   1.0
+  ],
+  "tuning": 0.7901431803342586
+ },
+ "no fingerprints, centred": {
+  "setting": [
+   0.9,
+   1.0,
+   0.3
+  ],
+  "tuning": 0.817727023619378
+ }
+}

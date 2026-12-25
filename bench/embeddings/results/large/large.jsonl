@@ -1,0 +1,9 @@
+{"kind":"scale","keep":0.5,"code":"fly","how":"fastscan","rows":160000,"least":0.385,"wall":0.953,"cpu":5.134,"pairs":113626,"same":0.5543,"scored":57624,"of_exact":-1.0000}
+{"kind":"scale","keep":0.5,"code":"fly","how":"fastscan","rows":320000,"least":0.385,"wall":4.125,"cpu":21.141,"pairs":259739,"same":0.5993,"scored":94303,"of_exact":-1.0000}
+{"kind":"scale","keep":0.9,"code":"fly","how":"fastscan","rows":160000,"least":0.250,"wall":22.780,"cpu":110.016,"pairs":881069,"same":0.9216,"scored":57624,"of_exact":-1.0000}
+{"kind": "scale", "keep": 0.5, "code": "1-bit", "how": "FAISS IVF 8", "rows": 160000, "wall": 5.914, "cpu": 11.124, "pairs": 110865, "same": 0.5547, "scored": 57624}
+{"kind": "scale", "keep": 0.5, "code": "float", "how": "FAISS IVF 4", "rows": 160000, "wall": 8.166, "cpu": 22.73, "pairs": 104384, "same": 0.5458, "scored": 57624}
+{"kind": "scale", "keep": 0.5, "code": "1-bit", "how": "FAISS IVF 8", "rows": 320000, "wall": 10.83, "cpu": 23.812, "pairs": 251945, "same": 0.5972, "scored": 94303}
+{"kind": "scale", "keep": 0.9, "code": "1-bit", "how": "FAISS IVF 8", "rows": 160000, "wall": 4.987, "cpu": 10.339, "pairs": 747275, "same": 0.9048, "scored": 57624}
+{"kind": "scale", "keep": 0.9, "code": "float", "how": "FAISS IVF 4", "rows": 160000, "wall": 6.568, "cpu": 22.13, "pairs": 653630, "same": 0.8958, "scored": 57624}
+{"kind": "scale", "keep": 0.9, "code": "1-bit", "how": "FAISS IVF 8", "rows": 320000, "wall": 10.828, "cpu": 25.026, "pairs": 2048457, "same": 0.9117, "scored": 94303}

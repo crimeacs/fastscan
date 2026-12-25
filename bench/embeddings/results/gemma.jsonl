@@ -1,0 +1,263 @@
+{"kind":"data","rows":20000,"dims":768,"same":4082,"other":6630,"near":14133}
+{"kind":"rank","code":"float","cos_all":0.4231,"cos_same":0.9128,"auc":0.8718,"same50":5215,"same90":28040,"near50":24675,"near90":208946}
+{"kind":"rank","code":"float centred","cos_all":-0.0000,"cos_same":0.8476,"auc":0.8711,"same50":5117,"same90":26494,"near50":23840,"near90":178403}
+{"kind":"rank","code":"1-bit","ones":779.1,"j_all":0.4598,"j_mix":0.4595,"j_same":0.7787,"j_near":0.6966,"hit5_all":2.1339e-2,"hit5_mix":2.0860e-2,"hit5_same":3.2261e-1,"hit5_near":2.0229e-1,"hit3_all":9.8273e-2,"hit3_same":4.8964e-1,"auc":0.8688,"same50":5445,"same90":30982,"near50":25747,"near90":284035}
+{"kind":"fold","code":"1-bit","which":"keeps 90%","least":0.668,"fold":0.0000,"full":0.9998}
+{"kind":"fold","code":"1-bit","which":"fixed","least":0.500,"fold":0.0000,"full":0.9253}
+{"kind":"fold","code":"1-bit","which":"fixed","least":0.600,"fold":0.0000,"full":0.9992}
+{"kind":"fold","code":"1-bit","which":"fixed","least":0.700,"fold":0.0367,"full":0.9999}
+{"kind":"fold","code":"1-bit","which":"fixed","least":0.800,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"1-bit","which":"fixed","least":0.900,"fold":1.0000,"full":1.0000}
+{"kind":"tables","code":"1-bit","lanes":5,"tables":1,"pairs":2163323,"same":0.3123,"near":0.1838}
+{"kind":"tables","code":"1-bit","lanes":5,"tables":2,"pairs":8308977,"same":0.5407,"near":0.3461}
+{"kind":"tables","code":"1-bit","lanes":5,"tables":4,"pairs":23246620,"same":0.7798,"near":0.5791}
+{"kind":"tables","code":"1-bit","lanes":5,"tables":8,"pairs":29104752,"same":0.8846,"near":0.7007}
+{"kind":"tables","code":"1-bit","lanes":5,"tables":16,"pairs":53888392,"same":0.9689,"near":0.8651}
+{"kind":"tables","code":"1-bit","lanes":5,"tables":32,"pairs":87804037,"same":0.9931,"near":0.9522}
+{"kind":"rank","code":"conjunctions","ones":133.2,"j_all":0.0881,"j_mix":0.0879,"j_same":0.4364,"j_near":0.3196,"hit5_all":1.2413e-5,"hit5_mix":8.4902e-6,"hit5_same":5.0729e-2,"hit5_near":2.1766e-2,"hit3_all":8.4333e-4,"hit3_same":1.2228e-1,"auc":0.8546,"same50":5527,"same90":39515,"near50":24594,"near90":716186}
+{"kind":"fold","code":"conjunctions","which":"keeps 90%","least":0.248,"fold":0.5126,"full":0.9998}
+{"kind":"fold","code":"conjunctions","which":"fixed","least":0.500,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"conjunctions","which":"fixed","least":0.600,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"conjunctions","which":"fixed","least":0.700,"fold":1.0000,"full":1.0000}
+{"kind":"fold","code":"conjunctions","which":"fixed","least":0.800,"fold":1.0000,"full":1.0000}
+{"kind":"fold","code":"conjunctions","which":"fixed","least":0.900,"fold":1.0000,"full":1.0000}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":1,"pairs":5038,"same":0.0360,"near":0.0154}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":2,"pairs":10640,"same":0.0649,"near":0.0277}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":4,"pairs":16323,"same":0.1073,"near":0.0480}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":8,"pairs":45479,"same":0.1891,"near":0.0863}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":16,"pairs":155343,"same":0.2932,"near":0.1432}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":32,"pairs":239630,"same":0.3978,"near":0.2018}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":64,"pairs":519923,"same":0.5257,"near":0.2892}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":128,"pairs":982588,"same":0.6406,"near":0.3760}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":256,"pairs":2028172,"same":0.7477,"near":0.4802}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":512,"pairs":3993490,"same":0.8398,"near":0.5902}
+{"kind":"tables","code":"conjunctions","lanes":5,"tables":529,"pairs":4146473,"same":0.8415,"near":0.5958}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":1,"pairs":328659,"same":0.1401,"near":0.0717}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":2,"pairs":536368,"same":0.2112,"near":0.1106}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":4,"pairs":889124,"same":0.3234,"near":0.1747}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":8,"pairs":2731906,"same":0.4929,"near":0.2931}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":16,"pairs":7707404,"same":0.6818,"near":0.4586}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":32,"pairs":12333004,"same":0.8084,"near":0.5893}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":64,"pairs":24932739,"same":0.9145,"near":0.7370}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":128,"pairs":42172461,"same":0.9647,"near":0.8496}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":256,"pairs":69193692,"same":0.9868,"near":0.9282}
+{"kind":"tables","code":"conjunctions","lanes":3,"tables":512,"pairs":101806583,"same":0.9971,"near":0.9691}
+{"kind":"rank","code":"fly","ones":160.0,"j_all":0.1497,"j_mix":0.1487,"j_same":0.5720,"j_near":0.4470,"hit5_all":1.1737e-4,"hit5_mix":8.9187e-5,"hit5_same":1.1064e-1,"hit5_near":5.1931e-2,"hit3_all":3.7725e-3,"hit3_same":2.2631e-1,"auc":0.8656,"same50":5942,"same90":34501,"near50":27617,"near90":402216}
+{"kind":"fold","code":"fly","which":"keeps 90%","least":0.391,"fold":0.9885,"full":0.9998}
+{"kind":"fold","code":"fly","which":"fixed","least":0.500,"fold":0.9998,"full":0.9999}
+{"kind":"fold","code":"fly","which":"fixed","least":0.600,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"fly","which":"fixed","least":0.700,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"fly","which":"fixed","least":0.800,"fold":1.0000,"full":1.0000}
+{"kind":"fold","code":"fly","which":"fixed","least":0.900,"fold":1.0000,"full":1.0000}
+{"kind":"tables","code":"fly","lanes":5,"tables":1,"pairs":222,"same":0.0037,"near":0.0018}
+{"kind":"tables","code":"fly","lanes":5,"tables":2,"pairs":8125,"same":0.0269,"near":0.0140}
+{"kind":"tables","code":"fly","lanes":5,"tables":4,"pairs":16728,"same":0.0696,"near":0.0340}
+{"kind":"tables","code":"fly","lanes":5,"tables":8,"pairs":38043,"same":0.1482,"near":0.0748}
+{"kind":"tables","code":"fly","lanes":5,"tables":16,"pairs":58060,"same":0.2180,"near":0.1138}
+{"kind":"tables","code":"fly","lanes":5,"tables":32,"pairs":255565,"same":0.3609,"near":0.1985}
+{"kind":"tables","code":"fly","lanes":5,"tables":64,"pairs":420855,"same":0.5091,"near":0.2904}
+{"kind":"tables","code":"fly","lanes":5,"tables":128,"pairs":964328,"same":0.6759,"near":0.4160}
+{"kind":"tables","code":"fly","lanes":5,"tables":256,"pairs":2199396,"same":0.8143,"near":0.5461}
+{"kind":"tables","code":"fly","lanes":5,"tables":512,"pairs":3735106,"same":0.8969,"near":0.6607}
+{"kind":"tables","code":"fly","lanes":5,"tables":529,"pairs":3785767,"same":0.8988,"near":0.6652}
+{"kind":"tables","code":"fly","lanes":3,"tables":1,"pairs":160618,"same":0.0774,"near":0.0442}
+{"kind":"tables","code":"fly","lanes":3,"tables":2,"pairs":287294,"same":0.1428,"near":0.0832}
+{"kind":"tables","code":"fly","lanes":3,"tables":4,"pairs":1392486,"same":0.3552,"near":0.2191}
+{"kind":"tables","code":"fly","lanes":3,"tables":8,"pairs":3407661,"same":0.5897,"near":0.3878}
+{"kind":"tables","code":"fly","lanes":3,"tables":16,"pairs":6303367,"same":0.7651,"near":0.5474}
+{"kind":"tables","code":"fly","lanes":3,"tables":32,"pairs":12919331,"same":0.8849,"near":0.7049}
+{"kind":"tables","code":"fly","lanes":3,"tables":64,"pairs":21143516,"same":0.9584,"near":0.8249}
+{"kind":"tables","code":"fly","lanes":3,"tables":128,"pairs":43797075,"same":0.9904,"near":0.9269}
+{"kind":"tables","code":"fly","lanes":3,"tables":256,"pairs":74428529,"same":0.9980,"near":0.9759}
+{"kind":"tables","code":"fly","lanes":3,"tables":512,"pairs":114045903,"same":0.9998,"near":0.9936}
+{"kind":"tables","code":"sampled bits","lanes":8,"tables":1,"pairs":1296016,"same":0.2972,"near":0.1721}
+{"kind":"tables","code":"sampled bits","lanes":8,"tables":2,"pairs":7935447,"same":0.5294,"near":0.3542}
+{"kind":"tables","code":"sampled bits","lanes":8,"tables":4,"pairs":14633591,"same":0.7117,"near":0.5314}
+{"kind":"tables","code":"sampled bits","lanes":8,"tables":8,"pairs":34111627,"same":0.8991,"near":0.7555}
+{"kind":"tables","code":"sampled bits","lanes":8,"tables":16,"pairs":59433402,"same":0.9753,"near":0.8990}
+{"kind":"tables","code":"sampled bits","lanes":8,"tables":32,"pairs":106961536,"same":0.9971,"near":0.9796}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":1,"pairs":266110,"same":0.2026,"near":0.1060}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":2,"pairs":622889,"same":0.3474,"near":0.1925}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":4,"pairs":2480264,"same":0.5475,"near":0.3413}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":8,"pairs":6141912,"same":0.7413,"near":0.5093}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":16,"pairs":10827793,"same":0.8782,"near":0.6655}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":32,"pairs":23294552,"same":0.9689,"near":0.8286}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":64,"pairs":43889568,"same":0.9941,"near":0.9362}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":128,"pairs":73970219,"same":0.9998,"near":0.9842}
+{"kind":"tables","code":"sampled bits","lanes":12,"tables":256,"pairs":111177664,"same":1.0000,"near":0.9971}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":1,"pairs":53304,"same":0.1436,"near":0.0698}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":2,"pairs":109471,"same":0.2366,"near":0.1214}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":4,"pairs":361227,"same":0.3976,"near":0.2160}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":8,"pairs":946975,"same":0.5715,"near":0.3279}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":16,"pairs":2513816,"same":0.7496,"near":0.4854}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":32,"pairs":4262182,"same":0.8782,"near":0.6245}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":64,"pairs":8544363,"same":0.9554,"near":0.7604}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":128,"pairs":14350614,"same":0.9843,"near":0.8692}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":256,"pairs":25893034,"same":0.9958,"near":0.9464}
+{"kind":"tables","code":"sampled bits","lanes":16,"tables":512,"pairs":46443347,"same":0.9998,"near":0.9851}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":1,"pairs":6629,"same":0.0977,"near":0.0452}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":2,"pairs":20223,"same":0.1864,"near":0.0880}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":4,"pairs":109738,"same":0.3305,"near":0.1654}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":8,"pairs":150248,"same":0.4366,"near":0.2288}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":16,"pairs":499919,"same":0.5933,"near":0.3435}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":32,"pairs":772769,"same":0.7335,"near":0.4519}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":64,"pairs":1544716,"same":0.8574,"near":0.5745}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":128,"pairs":2569516,"same":0.9299,"near":0.6870}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":256,"pairs":4858796,"same":0.9689,"near":0.7954}
+{"kind":"tables","code":"sampled bits","lanes":20,"tables":512,"pairs":9368115,"same":0.9912,"near":0.8921}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":1,"pairs":1454,"same":0.0720,"near":0.0333}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":2,"pairs":6354,"same":0.1401,"near":0.0645}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":4,"pairs":17772,"same":0.2364,"near":0.1120}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":8,"pairs":27784,"same":0.3408,"near":0.1657}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":16,"pairs":77336,"same":0.4802,"near":0.2477}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":32,"pairs":142784,"same":0.6208,"near":0.3409}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":64,"pairs":266495,"same":0.7411,"near":0.4325}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":128,"pairs":427586,"same":0.8290,"near":0.5233}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":256,"pairs":826713,"same":0.9091,"near":0.6251}
+{"kind":"tables","code":"sampled bits","lanes":24,"tables":512,"pairs":1711509,"same":0.9554,"near":0.7325}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":1,"pairs":824,"same":0.0612,"near":0.0272}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":2,"pairs":2239,"same":0.1146,"near":0.0515}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":4,"pairs":4036,"same":0.1837,"near":0.0820}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":8,"pairs":7565,"same":0.2683,"near":0.1227}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":16,"pairs":15816,"same":0.3812,"near":0.1816}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":32,"pairs":36393,"same":0.5088,"near":0.2570}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":64,"pairs":54400,"same":0.6208,"near":0.3316}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":128,"pairs":91941,"same":0.7273,"near":0.4105}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":256,"pairs":166534,"same":0.8197,"near":0.4938}
+{"kind":"tables","code":"sampled bits","lanes":28,"tables":512,"pairs":336225,"same":0.8907,"near":0.5888}
+{"kind":"rank","code":"1-bit centred","ones":768.2,"j_all":0.3338,"j_mix":0.3335,"j_same":0.7226,"j_near":0.6226,"hit5_all":4.4867e-3,"hit5_mix":4.2686e-3,"hit5_same":2.4141e-1,"hit5_near":1.3602e-1,"hit3_all":3.8037e-2,"hit3_same":4.0163e-1,"auc":0.8694,"same50":5237,"same90":28125,"near50":24480,"near90":221103}
+{"kind":"fold","code":"1-bit centred","which":"keeps 90%","least":0.590,"fold":0.0000,"full":0.9998}
+{"kind":"fold","code":"1-bit centred","which":"fixed","least":0.500,"fold":0.0000,"full":0.9993}
+{"kind":"fold","code":"1-bit centred","which":"fixed","least":0.600,"fold":0.0000,"full":0.9998}
+{"kind":"fold","code":"1-bit centred","which":"fixed","least":0.700,"fold":0.1214,"full":0.9999}
+{"kind":"fold","code":"1-bit centred","which":"fixed","least":0.800,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"1-bit centred","which":"fixed","least":0.900,"fold":1.0000,"full":1.0000}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":1,"pairs":943011,"same":0.2445,"near":0.1379}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":2,"pairs":1747543,"same":0.3873,"near":0.2317}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":4,"pairs":3295316,"same":0.5674,"near":0.3587}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":8,"pairs":6520353,"same":0.7695,"near":0.5243}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":16,"pairs":13137474,"same":0.9030,"near":0.6947}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":32,"pairs":24950001,"same":0.9694,"near":0.8355}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":64,"pairs":45950696,"same":0.9939,"near":0.9330}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":128,"pairs":77675800,"same":0.9995,"near":0.9794}
+{"kind":"tables","code":"1-bit centred","lanes":5,"tables":256,"pairs":118175994,"same":1.0000,"near":0.9956}
+{"kind":"rank","code":"conjunctions centred","ones":128.0,"j_all":0.0330,"j_mix":0.0325,"j_same":0.3558,"j_near":0.2388,"hit5_all":1.3408e-6,"hit5_mix":1.0973e-7,"hit5_same":3.1400e-2,"hit5_near":1.2887e-2,"hit3_all":6.2993e-5,"hit3_same":8.1067e-2,"auc":0.8595,"same50":5451,"same90":32112,"near50":23929,"near90":432045}
+{"kind":"fold","code":"conjunctions centred","which":"keeps 90%","least":0.171,"fold":0.0942,"full":0.9998}
+{"kind":"fold","code":"conjunctions centred","which":"fixed","least":0.500,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"conjunctions centred","which":"fixed","least":0.600,"fold":1.0000,"full":1.0000}
+{"kind":"fold","code":"conjunctions centred","which":"fixed","least":0.700,"fold":1.0000,"full":1.0000}
+{"kind":"fold","code":"conjunctions centred","which":"fixed","least":0.800,"fold":1.0000,"full":1.0000}
+{"kind":"fold","code":"conjunctions centred","which":"fixed","least":0.900,"fold":1.0000,"full":1.0000}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":1,"pairs":1001,"same":0.0194,"near":0.0083}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":2,"pairs":1874,"same":0.0367,"near":0.0157}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":4,"pairs":4059,"same":0.0725,"near":0.0304}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":8,"pairs":7832,"same":0.1191,"near":0.0514}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":16,"pairs":15300,"same":0.1798,"near":0.0807}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":32,"pairs":29916,"same":0.2567,"near":0.1164}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":64,"pairs":58382,"same":0.3496,"near":0.1637}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":128,"pairs":114467,"same":0.4508,"near":0.2213}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":256,"pairs":222518,"same":0.5551,"near":0.2879}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":512,"pairs":440935,"same":0.6605,"near":0.3681}
+{"kind":"tables","code":"conjunctions centred","lanes":5,"tables":529,"pairs":454955,"same":0.6634,"near":0.3720}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":1,"pairs":67642,"same":0.0799,"near":0.0382}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":2,"pairs":128400,"same":0.1450,"near":0.0688}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":4,"pairs":279532,"same":0.2342,"near":0.1163}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":8,"pairs":525274,"same":0.3542,"near":0.1884}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":16,"pairs":1006065,"same":0.4936,"near":0.2822}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":32,"pairs":2010042,"same":0.6487,"near":0.3940}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":64,"pairs":3903156,"same":0.7754,"near":0.5082}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":128,"pairs":7536023,"same":0.8645,"near":0.6317}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":256,"pairs":14148276,"same":0.9248,"near":0.7450}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":512,"pairs":25419606,"same":0.9633,"near":0.8431}
+{"kind":"tables","code":"conjunctions centred","lanes":3,"tables":529,"pairs":26073324,"same":0.9645,"near":0.8466}
+{"kind":"rank","code":"fly centred","ones":160.0,"j_all":0.0422,"j_mix":0.0412,"j_same":0.4736,"j_near":0.3353,"hit5_all":3.9335e-6,"hit5_mix":2.5642e-7,"hit5_same":6.7257e-2,"hit5_near":2.9137e-2,"hit3_all":1.3499e-4,"hit3_same":1.5076e-1,"auc":0.8651,"same50":5513,"same90":30055,"near50":24041,"near90":244275}
+{"kind":"fold","code":"fly centred","which":"keeps 90%","least":0.270,"fold":0.6869,"full":0.9998}
+{"kind":"fold","code":"fly centred","which":"fixed","least":0.500,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"fly centred","which":"fixed","least":0.600,"fold":0.9999,"full":0.9999}
+{"kind":"fold","code":"fly centred","which":"fixed","least":0.700,"fold":1.0000,"full":1.0000}
+{"kind":"fold","code":"fly centred","which":"fixed","least":0.800,"fold":1.0000,"full":1.0000}
+{"kind":"fold","code":"fly centred","which":"fixed","least":0.900,"fold":1.0000,"full":1.0000}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":1,"pairs":331,"same":0.0137,"near":0.0057}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":2,"pairs":581,"same":0.0257,"near":0.0117}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":4,"pairs":1086,"same":0.0534,"near":0.0236}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":8,"pairs":2126,"same":0.0955,"near":0.0442}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":16,"pairs":3774,"same":0.1710,"near":0.0772}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":32,"pairs":7407,"same":0.2714,"near":0.1256}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":64,"pairs":14713,"same":0.4040,"near":0.1914}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":128,"pairs":25435,"same":0.5252,"near":0.2663}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":256,"pairs":46390,"same":0.6418,"near":0.3506}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":512,"pairs":84258,"same":0.7499,"near":0.4376}
+{"kind":"tables","code":"fly centred","lanes":5,"tables":529,"pairs":86985,"same":0.7567,"near":0.4414}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":1,"pairs":17327,"same":0.0909,"near":0.0447}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":2,"pairs":37529,"same":0.1659,"near":0.0855}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":4,"pairs":75366,"same":0.2883,"near":0.1512}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":8,"pairs":154161,"same":0.4476,"near":0.2478}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":16,"pairs":314636,"same":0.6301,"near":0.3750}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":32,"pairs":615578,"same":0.7739,"near":0.4995}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":64,"pairs":1208489,"same":0.8805,"near":0.6225}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":128,"pairs":2329980,"same":0.9417,"near":0.7374}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":256,"pairs":4418227,"same":0.9738,"near":0.8363}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":512,"pairs":8194513,"same":0.9909,"near":0.9082}
+{"kind":"tables","code":"fly centred","lanes":3,"tables":529,"pairs":8434473,"same":0.9919,"near":0.9108}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":1,"pairs":833713,"same":0.2776,"near":0.1531}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":2,"pairs":1656024,"same":0.4339,"near":0.2554}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":4,"pairs":3282058,"same":0.6200,"near":0.4025}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":8,"pairs":6450171,"same":0.7981,"near":0.5713}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":16,"pairs":12699920,"same":0.9265,"near":0.7429}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":32,"pairs":24366331,"same":0.9816,"near":0.8762}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":64,"pairs":45172631,"same":0.9983,"near":0.9628}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":128,"pairs":78394375,"same":1.0000,"near":0.9948}
+{"kind":"tables","code":"sampled bits centred","lanes":8,"tables":256,"pairs":122459585,"same":1.0000,"near":0.9999}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":1,"pairs":60064,"same":0.1678,"near":0.0813}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":2,"pairs":117839,"same":0.2785,"near":0.1403}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":4,"pairs":234160,"same":0.4260,"near":0.2281}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":8,"pairs":463144,"same":0.5997,"near":0.3410}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":16,"pairs":918838,"same":0.7489,"near":0.4667}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":32,"pairs":1846557,"same":0.8782,"near":0.6041}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":64,"pairs":3650281,"same":0.9561,"near":0.7410}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":128,"pairs":7159817,"same":0.9885,"near":0.8535}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":256,"pairs":13815922,"same":0.9976,"near":0.9384}
+{"kind":"tables","code":"sampled bits centred","lanes":12,"tables":512,"pairs":25786796,"same":0.9993,"near":0.9834}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":1,"pairs":5335,"same":0.1146,"near":0.0504}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":2,"pairs":10397,"same":0.1820,"near":0.0853}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":4,"pairs":20406,"same":0.2972,"near":0.1426}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":8,"pairs":39305,"same":0.4182,"near":0.2121}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":16,"pairs":78380,"same":0.5642,"near":0.2987}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":32,"pairs":155375,"same":0.7028,"near":0.4010}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":64,"pairs":302278,"same":0.8163,"near":0.5107}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":128,"pairs":597614,"same":0.9135,"near":0.6231}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":256,"pairs":1152107,"same":0.9623,"near":0.7322}
+{"kind":"tables","code":"sampled bits centred","lanes":16,"tables":512,"pairs":2225077,"same":0.9851,"near":0.8278}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":1,"pairs":1092,"same":0.0813,"near":0.0334}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":2,"pairs":1968,"same":0.1338,"near":0.0569}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":4,"pairs":3543,"same":0.2148,"near":0.0931}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":8,"pairs":6280,"same":0.3016,"near":0.1380}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":16,"pairs":11468,"same":0.4182,"near":0.2014}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":32,"pairs":21279,"same":0.5483,"near":0.2767}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":64,"pairs":38311,"same":0.6690,"near":0.3612}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":128,"pairs":70264,"same":0.7807,"near":0.4483}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":256,"pairs":125836,"same":0.8672,"near":0.5410}
+{"kind":"tables","code":"sampled bits centred","lanes":20,"tables":512,"pairs":230673,"same":0.9253,"near":0.6291}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":1,"pairs":527,"same":0.0598,"near":0.0243}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":2,"pairs":953,"same":0.1017,"near":0.0417}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":4,"pairs":1616,"same":0.1610,"near":0.0693}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":8,"pairs":2529,"same":0.2251,"near":0.1005}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":16,"pairs":4279,"same":0.3195,"near":0.1467}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":32,"pairs":7059,"same":0.4255,"near":0.2052}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":64,"pairs":11047,"same":0.5367,"near":0.2656}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":128,"pairs":17289,"same":0.6448,"near":0.3380}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":256,"pairs":27056,"same":0.7374,"near":0.4035}
+{"kind":"tables","code":"sampled bits centred","lanes":24,"tables":512,"pairs":43319,"same":0.8177,"near":0.4763}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":1,"pairs":329,"same":0.0436,"near":0.0172}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":2,"pairs":596,"same":0.0730,"near":0.0306}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":4,"pairs":1003,"same":0.1230,"near":0.0515}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":8,"pairs":1569,"same":0.1749,"near":0.0754}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":16,"pairs":2475,"same":0.2496,"near":0.1098}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":32,"pairs":3841,"same":0.3364,"near":0.1538}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":64,"pairs":5807,"same":0.4378,"near":0.2054}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":128,"pairs":8248,"same":0.5328,"near":0.2619}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":256,"pairs":11593,"same":0.6146,"near":0.3157}
+{"kind":"tables","code":"sampled bits centred","lanes":28,"tables":512,"pairs":16690,"same":0.7065,"near":0.3748}
+{"kind":"alike","code":"conjunctions centred","least":0.171,"pairs":31089,"same":0.8915,"near":0.5469,"seconds":0.78}
+{"kind":"alike","code":"fly centred","least":0.270,"pairs":29956,"same":0.9040,"near":0.5457,"seconds":0.17}
+{"kind":"alike","code":"1-bit centred","least":0.590,"pairs":28125,"same":0.9000,"near":0.5271,"seconds":6.56}

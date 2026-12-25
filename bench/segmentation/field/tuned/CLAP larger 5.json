@@ -1,0 +1,85 @@
+{
+ "exact links": {
+  "how": "past",
+  "part": 0.98,
+  "least": 0.7328,
+  "rest": [
+   5,
+   2
+  ],
+  "tuning": 0.08255186334581585,
+  "sets": {
+   "powdermill": 0.03338698557695039,
+   "tutdev": 0.13171674111468132
+  }
+ },
+ "BIRCH": {
+  "how": "before",
+  "part": 0.5,
+  "least": 0.6493,
+  "rest": [
+   1
+  ],
+  "tuning": 0.07287613468724814,
+  "sets": {
+   "powdermill": 0.030887751222991734,
+   "tutdev": 0.11486451815150454
+  }
+ },
+ "running averages": {
+  "how": "past",
+  "part": 0.7,
+  "least": 0.3565,
+  "rest": [
+   0.1,
+   0
+  ],
+  "tuning": 0.09004476089008535,
+  "sets": {
+   "powdermill": 0.04896109365103355,
+   "tutdev": 0.13112842812913716
+  }
+ },
+ "fastscan": {
+  "how": "past",
+  "part": 0.99,
+  "least": 0.3617,
+  "rest": [
+   20,
+   0
+  ],
+  "tuning": 0.080370283043238,
+  "sets": {
+   "powdermill": 0.02265328223897533,
+   "tutdev": 0.13808728384750066
+  }
+ },
+ "fastscan, offline": {
+  "how": "before",
+  "part": 0.95,
+  "least": 0.5311,
+  "rest": [
+   0.3,
+   1.0
+  ],
+  "tuning": 0.11503615403702139,
+  "sets": {
+   "powdermill": 0.06792827279617371,
+   "tutdev": 0.16214403527786908
+  }
+ },
+ "fastscan, fly_f32": {
+  "how": "past",
+  "part": 0.995,
+  "least": 0.3853,
+  "rest": [
+   20,
+   0
+  ],
+  "tuning": 0.07270841040752248,
+  "sets": {
+   "powdermill": 0.02329574645733026,
+   "tutdev": 0.12212107435771469
+  }
+ }
+}

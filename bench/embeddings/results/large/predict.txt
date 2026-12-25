@@ -1,0 +1,10 @@
+{"found_by": "none", "bits_per_word": 6.242, "saved": 0.0, "ci": [0.0, 0.0], "with_near_copy": 4.747, "without": 7.454, "weights": [0, 0]}
+{"found_by": "random question", "bits_per_word": 6.242, "saved": 0.0, "ci": [0.0, 0.0], "with_near_copy": 4.747, "without": 7.454, "weights": [0, 0]}
+{"found_by": "onebit", "bits_per_word": 6.082, "saved": 0.16, "ci": [0.15, 0.172], "with_near_copy": 4.509, "without": 7.352, "weights": [0.02, 0.1]}
+{"found_by": "conj", "bits_per_word": 6.112, "saved": 0.129, "ci": [0.12, 0.139], "with_near_copy": 4.545, "without": 7.379, "weights": [0.02, 0.1]}
+{"found_by": "fly", "bits_per_word": 6.091, "saved": 0.15, "ci": [0.141, 0.163], "with_near_copy": 4.516, "without": 7.359, "weights": [0.02, 0.1]}
+{"found_by": "random", "bits_per_word": 6.109, "saved": 0.132, "ci": [0.123, 0.143], "with_near_copy": 4.548, "without": 7.37, "weights": [0.02, 0.1]}
+{"found_by": "sae", "bits_per_word": 6.086, "saved": 0.155, "ci": [0.144, 0.165], "with_near_copy": 4.516, "without": 7.35, "weights": [0.02, 0.1]}
+{"found_by": "float", "bits_per_word": 6.072, "saved": 0.169, "ci": [0.157, 0.181], "with_near_copy": 4.497, "without": 7.341, "weights": [0.02, 0.1]}
+tested 6000 questions; with a near copy 1850 ; without 2069 ; 65 s
+{"whole_question_bits": 91.4, "given_nearest": 78.5, "name_costs": 18.3, "best_of_both": 90.1, "worth_naming": 0.246}

@@ -1,0 +1,12 @@
+sl-BEATs 1.5      tuteval  n= 7 own limit 0.082 | averages 0.121 | fastscan links -0.025 | k-means 0.120 | minus averages -0.039 (-0.077 to -0.007) | minus links +0.108 (+0.049 to +0.161) | colours 10.1
+sl-BEATs 1.5      coffee   n=23 own limit 0.273 | averages 0.259 | fastscan links 0.147 | k-means 0.223 | minus averages +0.013 (-0.010 to +0.038) | minus links +0.125 (+0.052 to +0.197) | colours 16.9
+sl-BEATs 1.5      sierra   n=79 own limit 0.252 | averages 0.232 | fastscan links 0.122 | k-means 0.167 | minus averages +0.020 (-0.009 to +0.050) | minus links +0.130 (+0.084 to +0.175) | colours 23.9
+Perch 2 5         tuteval  n= 7 own limit -0.004 | averages -0.014 | fastscan links -0.002 | k-means 0.042 | minus averages +0.010 (-0.075 to +0.104) | minus links -0.003 (-0.108 to +0.115) | colours 6.9
+Perch 2 5         coffee   n=23 own limit 0.293 | averages 0.267 | fastscan links 0.161 | k-means 0.284 | minus averages +0.026 (-0.007 to +0.061) | minus links +0.132 (+0.057 to +0.213) | colours 14.0
+Perch 2 5         sierra   n=79 own limit 0.250 | averages 0.256 | fastscan links 0.221 | k-means 0.338 | minus averages -0.006 (-0.038 to +0.024) | minus links +0.029 (-0.014 to +0.072) | colours 15.8
+CLAP unfused 1.5  tuteval  n= 7 own limit 0.041 | averages 0.044 | fastscan links 0.049 | k-means 0.170 | minus averages -0.003 (-0.028 to +0.030) | minus links -0.009 (-0.072 to +0.043) | colours 13.3
+CLAP unfused 1.5  coffee   n=23 own limit 0.127 | averages 0.145 | fastscan links 0.113 | k-means 0.132 | minus averages -0.017 (-0.049 to +0.012) | minus links +0.014 (-0.020 to +0.048) | colours 18.7
+CLAP unfused 1.5  sierra   n=79 own limit 0.136 | averages 0.150 | fastscan links 0.126 | k-means 0.132 | minus averages -0.015 (-0.037 to +0.007) | minus links +0.010 (-0.022 to +0.041) | colours 25.7
+EAT 1.5           tuteval  n= 7 own limit 0.118 | averages 0.154 | fastscan links 0.051 | k-means 0.069 | minus averages -0.036 (-0.090 to +0.004) | minus links +0.067 (-0.002 to +0.116) | colours 11.0
+EAT 1.5           coffee   n=23 own limit 0.090 | averages 0.101 | fastscan links 0.042 | k-means 0.079 | minus averages -0.010 (-0.024 to +0.003) | minus links +0.048 (+0.015 to +0.083) | colours 39.6
+EAT 1.5           sierra   n=79 own limit 0.072 | averages 0.071 | fastscan links 0.072 | k-means 0.021 | minus averages +0.001 (-0.018 to +0.022) | minus links +0.000 (-0.031 to +0.031) | colours 61.9

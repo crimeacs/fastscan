@@ -1,0 +1,19 @@
+faiss 1.16.1, 97424 rows, pairs [995, 10024, 99922, 1000118]
+ivf 256: train 0.0896, insert 0.0902 M cycles 0.2617 M instr a row
+ivf 256 probe 1: M cycles / M instr / found % at each cosine  0.2745/0.7461/75.6  0.2474/0.7181/58.4  0.2500/0.7189/34.7  0.2573/0.7247/16.8
+ivf 256 probe 2: M cycles / M instr / found % at each cosine  0.4659/1.2441/95.5  0.4468/1.2360/85.3  0.4850/1.2381/58.0  0.4811/1.2488/27.6
+ivf 256 probe 4: M cycles / M instr / found % at each cosine  0.8396/2.3341/99.4  0.8408/2.3264/96.5  0.8414/2.3291/79.4  0.8551/2.3481/44.9
+ivf 256 probe 8: M cycles / M instr / found % at each cosine  1.5524/4.2483/100.0  1.5159/4.2336/99.7  1.6128/4.2364/96.4  1.5965/4.2678/67.9
+ivf 256 probe 16: M cycles / M instr / found % at each cosine  2.7496/7.4285/100.0  2.6519/7.4224/100.0  2.7767/7.4265/100.0  2.6961/7.4686/90.1
+ivf 256 probe 32: M cycles / M instr / found % at each cosine  5.0774/13.8052/100.0  5.1458/13.8012/100.0  5.1281/13.8083/100.0  5.1606/13.8534/99.8
+ivf 256 probe 64: M cycles / M instr / found % at each cosine  9.1044/24.9316/100.0  9.1767/24.9327/100.0  9.1405/24.9361/100.0  9.1711/24.9848/100.0
+ivf 256 probe 128: M cycles / M instr / found % at each cosine  17.4604/48.3800/100.0  17.7885/48.3782/100.0  17.7810/48.3845/100.0  17.8726/48.4290/100.0
+ivf 1024: train 1.5232, insert 0.3658 M cycles 1.0193 M instr a row
+ivf 1024 probe 1: M cycles / M instr / found % at each cosine  0.4233/1.1562/47.4  0.4575/1.1492/33.4  0.4642/1.1496/14.9  0.4145/1.1510/6.4
+ivf 1024 probe 2: M cycles / M instr / found % at each cosine  0.4604/1.2796/74.9  0.5087/1.2772/57.0  0.5005/1.2796/28.3  0.4923/1.2837/11.9
+ivf 1024 probe 4: M cycles / M instr / found % at each cosine  0.5680/1.5483/92.8  0.5976/1.5433/81.0  0.5604/1.5460/49.0  0.5965/1.5523/21.4
+ivf 1024 probe 8: M cycles / M instr / found % at each cosine  0.7814/2.0650/99.0  0.7982/2.0598/94.4  0.8083/2.0619/68.9  0.7702/2.0763/35.1
+ivf 1024 probe 16: M cycles / M instr / found % at each cosine  1.2469/3.0402/99.9  1.1677/3.0311/99.3  1.1684/3.0339/88.0  1.2119/3.0567/51.8
+ivf 1024 probe 32: M cycles / M instr / found % at each cosine  1.8520/4.8268/100.0  1.8372/4.8181/100.0  1.9727/4.8216/99.7  1.9292/4.8528/76.1
+ivf 1024 probe 64: M cycles / M instr / found % at each cosine  3.1439/7.9869/100.0  3.2652/7.9824/100.0  3.1345/7.9842/100.0  3.1806/8.0321/95.5
+ivf 1024 probe 128: M cycles / M instr / found % at each cosine  5.8469/14.4539/100.0  5.9393/14.4605/100.0  5.7615/14.4612/100.0  5.8500/14.4965/99.9

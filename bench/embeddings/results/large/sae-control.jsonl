@@ -1,0 +1,4 @@
+{"kind":"scale","keep":0.9,"code":"random","how":"every pair","rows":80000,"least":0.174,"wall":4.418,"cpu":29.128,"pairs":441458,"same":0.9152,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","keep":0.9,"code":"sae","how":"every pair","rows":80000,"least":0.231,"wall":4.660,"cpu":30.374,"pairs":762647,"same":0.9299,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","keep":0.5,"code":"random","how":"every pair","rows":80000,"least":0.306,"wall":4.427,"cpu":28.916,"pairs":59020,"same":0.5475,"scored":30157,"of_exact":1.0000}
+{"kind":"scale","keep":0.5,"code":"sae","how":"every pair","rows":80000,"least":0.376,"wall":5.275,"cpu":33.970,"pairs":60693,"same":0.5532,"scored":30157,"of_exact":1.0000}

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pretrained vectors for segmentation</title>
+<meta name="claude:search" content="A one-page decision brief, made for a phone, on using vectors from pretrained models to colour recordings by similarity with fastscan. It gives the answer first, then the previous state, results, implications and a decision with three options. White page with solid vermilion bars.">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f6efec);--soft:light-dark(#595552,#b9aca6);--line:light-dark(#dcd8d5,#3b302b);--hot:#ff4a1c;--rest:light-dark(#111,#8d7f78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Instrument Sans",-apple-system,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header,section{padding:32px max(5vw,20px)}header>*,section>*{max-width:660px;margin-inline:auto}
+section{border-top:1px solid var(--line)}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(40px,11vw,52px);margin-block:0 14px}h2{font-size:32px;margin-block:2px 14px}h3{font-size:18px;line-height:1.3;margin-block:28px 8px}
+p{margin-block:0 14px}.k{font-size:15px;font-weight:600;color:var(--soft);margin-bottom:0}.s{font-size:14px;line-height:1.4;color:var(--soft)}
+a{color:inherit;text-underline-offset:3px}
+.bars{margin-block:22px 12px}.bars p{display:flex;justify-content:space-between;gap:12px;margin:12px 0 4px;font-size:15px;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
+.bars i{display:block;height:20px;border-radius:0 4px 4px 0;background:var(--rest)}.bars i.x{background:var(--hot)}
+header .bars{margin-right:calc(-1*max(5vw,20px))}header .bars p{margin-right:max(5vw,20px)}header .bars i{height:34px}
+@media(min-width:760px){header .bars{margin-right:auto}header .bars p{margin-right:0}}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.3;margin-block:12px;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--soft);font-weight:600;vertical-align:bottom}th,td{padding:10px 0 10px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left;padding-left:0}
+ul{padding-left:20px;margin-block:0 14px}li{margin-bottom:9px}
+.go{background:var(--hot);color:#140500;border:0}.go .k,.go .s{color:inherit}
+.o{border-top:1px solid #1405004d;padding-block:16px 2px}.o h3{margin-top:0}
+</style></head><body>
+<header>
+<h1>Use a pretrained sound model for soundscapes</h1>
+<p>With its vectors, fastscan’s colouring of soundscapes rose from 0.51 to 0.77 on nine recordings never used before. The vectors did this. The new encoder did not, and centring added little.</p>
+<div class="bars" role="img" aria-label="Agreement with the truth: fastscan before 0.51, leader 0.76, fastscan with pretrained vectors 0.77">
+<p><span>fastscan before</span><span>0.51</span></p><i style="width:51%"></i>
+<p><span>Leader, same vectors</span><span>0.76</span></p><i style="width:76%"></i>
+<p><span>fastscan with those vectors</span><span>0.77</span></p><i class="x" style="width:77%"></i>
+</div>
+<p class="s">Agreement with the true segments: 0 is chance, 1 is perfect and fills the width. The last two are too close to call.</p>
+</header>
+<section><p class="k">What was</p><h2>The leader was well ahead of fastscan</h2>
+<ul>
+<li><b>fastscan used its own sound features</b> and scored 0.50 on 20 soundscapes.</li>
+<li><b>The leader scored 0.74 there.</b> It groups vectors from CLAP, a model trained on sounds and their descriptions.</li>
+<li><b>You chose option A:</b> add the cheaper encoder with an optional average, then try pretrained vectors.</li>
+</ul></section>
+<section><p class="k">Results</p><h2>A big gain for sound, a mixed one for text</h2>
+<h3>1. Four kinds of recording</h3>
+<table><thead><tr><th>Kind</th><th>Before</th><th>Now</th><th>Leader</th></tr></thead><tbody>
+<tr><td>Soundscapes, clean</td><td>0.51</td><td>0.77</td><td>0.76</td></tr>
+<tr><td>Soundscapes, used</td><td>0.50</td><td>0.78</td><td>0.74</td></tr>
+<tr><td>Python projects, used</td><td>0.37</td><td>0.50</td><td>0.53</td></tr>
+<tr><td>Code languages, used</td><td>0.65</td><td>0.62</td><td>0.61</td></tr>
+<tr><td>Plays, used</td><td>0.15</td><td>0.19</td><td>0.23</td></tr>
+</tbody></table>
+<p class="s">“Used” recordings were scored in earlier studies, so they are weaker evidence. Text uses Qwen3-Embedding. From before to now, every change is clear except code languages. Against the leader, fastscan is clearly ahead only on used soundscapes and clearly behind only on plays. The soundscape leader always makes six groups, nearly always the true number. fastscan is not told.</p>
+<h3>2. fastscan’s codes keep nearly all of it</h3>
+<p>Exact cosine on the same vectors gives 0.78 on the clean soundscapes, against 0.77 with 256-byte codes.</p>
+<h3>3. Centring adds little here</h3>
+<p>It first seemed to add 0.06. With the same settings on both sides it adds 0.01 to 0.02, which could be chance.</p>
+<h3>4. The new encoder is not needed here</h3>
+<ul>
+<li>CLAP costs 359 million cycles per window. The new encoder costs 15,000 and the old one 150,000, so neither matters.</li>
+<li>The old encoder, also centred, did slightly better on the clean soundscapes: 0.78.</li>
+</ul></section>
+<section><p class="k">Implications</p><h2>For colouring, the features matter most</h2>
+<ul>
+<li><b>Work on vectors, not encoders.</b> A better description of the sound added 0.26. Everything else added a few hundredths.</li>
+<li><b>The new encoder is for large searches,</b> where it saved most of the cost. It stays in the library as an option.</li>
+<li><b>Plays remain unsolved.</b> Nothing scored above 0.23.</li>
+<li><b>Live is plausible, not shown.</b> These scores saw each whole recording first.</li>
+</ul>
+<p class="s">The soundscapes are artificial: short clips joined together, about six kinds each. Real field recordings are untested. Grouping compared every pair, so fastscan’s fast search was not tested either.</p></section>
+<section class="go"><p class="k">Decision, taken 24 December</p><h2>You chose A, and real recordings were harder</h2>
+<p>On real field recordings, coloured live, no rule scored above 0.29 on a stricter measure, and fastscan’s links lost to running averages: <a href="https://claude.ai/artifact/5rdG1KbSvgX9nzMSM6xNMN">Live colouring on real recordings</a>. The 0.77 above holds for artificial mixes only. The options as they stood:</p>
+<div class="o"><h3>A. Test live colouring with CLAP on real field recordings. Recommended</h3>
+<p>It goes straight at your goal: colouring recordings by similarity, live. It answers both open questions at once: does it work without seeing the future, and outside artificial mixes?</p>
+<p class="s">Risk: real recordings with trustworthy labels are scarce, so finding them comes first.</p></div>
+<div class="o"><h3>B. Add CLAP to the playground now</h3>
+<p>You could try it on your own sounds soon, but we would not know how far to trust the colours.</p></div>
+<div class="o"><h3>C. Stop here</h3><p>Keep the encoder and the notes.</p></div>
+<p>No reply is needed. The encoder is in fastscan’s source, <code>fly_f32</code> is unchanged, all tests pass, and nothing is committed.</p></section>
+</body></html>

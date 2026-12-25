@@ -1,0 +1,60 @@
+
+== sl-BEATs 1.5, powdermill, 19 recordings
+share of windows: one class                            0.355
+share: none                                            0.158
+share: several                                         0.487
+pairs: AUC                                             0.736
+pairs: best score of one threshold                     0.346
+pairs, 3-window average: AUC                           0.642
+window against average of 1: AUC                       0.732
+window against average of 2: AUC                       0.785
+window against average of 5: AUC                       0.837
+window against average of 10: AUC                      0.862
+ORACLE true-class averages                             0.570
+averages, tuned                                        0.260
+  averages right                                       0.345
+  averages split_new                                   0.017
+  averages wrong                                       0.607
+  averages first_ok                                    0.004
+  averages first_wrong                                 0.027
+  averages colours                                    22.263
+averages, limit chosen with labels per recording       0.354
+averages, only one-class windows enter                 0.330
+links, tuned                                           0.319
+  links right                                          0.284
+  links split_new                                      0.190
+  links wrong                                          0.494
+  links first_ok                                       0.018
+  links first_wrong                                    0.013
+  links colours                                      221.053
+links, limit chosen with labels per recording          0.367
+
+== sl-BEATs 1.5, tutdev, 17 recordings
+share of windows: one class                            0.583
+share: none                                            0.175
+share: several                                         0.243
+pairs: AUC                                             0.600
+pairs: best score of one threshold                     0.161
+pairs, 3-window average: AUC                           0.613
+window against average of 1: AUC                       0.624
+window against average of 2: AUC                       0.656
+window against average of 5: AUC                       0.699
+window against average of 10: AUC                      0.720
+ORACLE true-class averages                             0.450
+averages, tuned                                        0.133
+  averages right                                       0.477
+  averages split_new                                   0.026
+  averages wrong                                       0.462
+  averages first_ok                                    0.004
+  averages first_wrong                                 0.031
+  averages colours                                     7.706
+averages, limit chosen with labels per recording       0.235
+averages, only one-class windows enter                 0.122
+links, tuned                                           0.056
+  links right                                          0.426
+  links split_new                                      0.010
+  links wrong                                          0.529
+  links first_ok                                       0.005
+  links first_wrong                                    0.030
+  links colours                                        4.176
+links, limit chosen with labels per recording          0.175

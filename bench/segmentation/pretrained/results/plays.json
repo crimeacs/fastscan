@@ -1,0 +1,530 @@
+{
+ "new encoder": {
+  "A Midsummer Night's Dream": {
+   "ami": 0.23089309619360615,
+   "f1": 0.1346153846153846,
+   "groups": 8,
+   "true_groups": 9,
+   "changes": 27,
+   "true_changes": 285
+  },
+  "As You Like It": {
+   "ami": 0.24755627881741776,
+   "f1": 0.14754098360655737,
+   "groups": 18,
+   "true_groups": 9,
+   "changes": 46,
+   "true_changes": 442
+  },
+  "Julius Caesar": {
+   "ami": 0.21103727326706964,
+   "f1": 0.07352941176470588,
+   "groups": 10,
+   "true_groups": 9,
+   "changes": 23,
+   "true_changes": 385
+  },
+  "King Lear": {
+   "ami": 0.16019274109341752,
+   "f1": 0.15434083601286175,
+   "groups": 15,
+   "true_groups": 9,
+   "changes": 71,
+   "true_changes": 551
+  },
+  "Much Ado about Nothing": {
+   "ami": 0.17330424557858062,
+   "f1": 0.13175675675675674,
+   "groups": 11,
+   "true_groups": 9,
+   "changes": 51,
+   "true_changes": 541
+  },
+  "Othello": {
+   "ami": 0.1037619561339605,
+   "f1": 0.11786372007366483,
+   "groups": 5,
+   "true_groups": 9,
+   "changes": 39,
+   "true_changes": 504
+  },
+  "The Merchant of Venice": {
+   "ami": 0.15155009437293496,
+   "f1": 0.05803571428571429,
+   "groups": 9,
+   "true_groups": 9,
+   "changes": 19,
+   "true_changes": 429
+  },
+  "Twelfth Night": {
+   "ami": 0.20280817065572201,
+   "f1": 0.14579439252336449,
+   "groups": 15,
+   "true_groups": 9,
+   "changes": 52,
+   "true_changes": 483
+  }
+ },
+ "new encoder, centred": {
+  "A Midsummer Night's Dream": {
+   "ami": 0.23162151210182635,
+   "f1": 0.22285714285714286,
+   "groups": 15,
+   "true_groups": 9,
+   "changes": 65,
+   "true_changes": 285
+  },
+  "As You Like It": {
+   "ami": 0.23035070888834197,
+   "f1": 0.25,
+   "groups": 24,
+   "true_groups": 9,
+   "changes": 86,
+   "true_changes": 442
+  },
+  "Julius Caesar": {
+   "ami": 0.2050288095781117,
+   "f1": 0.2345415778251599,
+   "groups": 22,
+   "true_groups": 9,
+   "changes": 84,
+   "true_changes": 385
+  },
+  "King Lear": {
+   "ami": 0.1528266714131509,
+   "f1": 0.229607250755287,
+   "groups": 19,
+   "true_groups": 9,
+   "changes": 111,
+   "true_changes": 551
+  },
+  "Much Ado about Nothing": {
+   "ami": 0.16671707835597385,
+   "f1": 0.21003134796238246,
+   "groups": 17,
+   "true_groups": 9,
+   "changes": 97,
+   "true_changes": 541
+  },
+  "Othello": {
+   "ami": 0.11286000570960522,
+   "f1": 0.2507936507936508,
+   "groups": 19,
+   "true_groups": 9,
+   "changes": 126,
+   "true_changes": 504
+  },
+  "The Merchant of Venice": {
+   "ami": 0.20263516899668055,
+   "f1": 0.22265625,
+   "groups": 22,
+   "true_groups": 9,
+   "changes": 83,
+   "true_changes": 429
+  },
+  "Twelfth Night": {
+   "ami": 0.205168693525781,
+   "f1": 0.24915824915824916,
+   "groups": 23,
+   "true_groups": 9,
+   "changes": 111,
+   "true_changes": 483
+  }
+ },
+ "fly_f32": {
+  "A Midsummer Night's Dream": {
+   "ami": 0.21498678005791724,
+   "f1": 0.12063492063492064,
+   "groups": 8,
+   "true_groups": 9,
+   "changes": 30,
+   "true_changes": 285
+  },
+  "As You Like It": {
+   "ami": 0.1999115960126615,
+   "f1": 0.15950920245398773,
+   "groups": 16,
+   "true_groups": 9,
+   "changes": 47,
+   "true_changes": 442
+  },
+  "Julius Caesar": {
+   "ami": 0.17940744087436858,
+   "f1": 0.06356968215158924,
+   "groups": 8,
+   "true_groups": 9,
+   "changes": 24,
+   "true_changes": 385
+  },
+  "King Lear": {
+   "ami": 0.15032714011038995,
+   "f1": 0.14862681744749595,
+   "groups": 14,
+   "true_groups": 9,
+   "changes": 68,
+   "true_changes": 551
+  },
+  "Much Ado about Nothing": {
+   "ami": 0.17372633827193762,
+   "f1": 0.11904761904761904,
+   "groups": 12,
+   "true_groups": 9,
+   "changes": 47,
+   "true_changes": 541
+  },
+  "Othello": {
+   "ami": 0.08053237009435539,
+   "f1": 0.13953488372093023,
+   "groups": 6,
+   "true_groups": 9,
+   "changes": 55,
+   "true_changes": 504
+  },
+  "The Merchant of Venice": {
+   "ami": 0.14787143664663605,
+   "f1": 0.04943820224719101,
+   "groups": 6,
+   "true_groups": 9,
+   "changes": 16,
+   "true_changes": 429
+  },
+  "Twelfth Night": {
+   "ami": 0.17905712581595176,
+   "f1": 0.13584905660377358,
+   "groups": 15,
+   "true_groups": 9,
+   "changes": 47,
+   "true_changes": 483
+  }
+ },
+ "fly_f32, centred": {
+  "A Midsummer Night's Dream": {
+   "ami": 0.2510048756722538,
+   "f1": 0.10793650793650794,
+   "groups": 10,
+   "true_groups": 9,
+   "changes": 30,
+   "true_changes": 285
+  },
+  "As You Like It": {
+   "ami": 0.23501053945602982,
+   "f1": 0.125,
+   "groups": 17,
+   "true_groups": 9,
+   "changes": 38,
+   "true_changes": 442
+  },
+  "Julius Caesar": {
+   "ami": 0.2279535815693873,
+   "f1": 0.11374407582938388,
+   "groups": 14,
+   "true_groups": 9,
+   "changes": 37,
+   "true_changes": 385
+  },
+  "King Lear": {
+   "ami": 0.18932730168010004,
+   "f1": 0.13815789473684212,
+   "groups": 15,
+   "true_groups": 9,
+   "changes": 57,
+   "true_changes": 551
+  },
+  "Much Ado about Nothing": {
+   "ami": 0.17361751263518352,
+   "f1": 0.11604095563139932,
+   "groups": 15,
+   "true_groups": 9,
+   "changes": 45,
+   "true_changes": 541
+  },
+  "Othello": {
+   "ami": 0.1696504041406768,
+   "f1": 0.1263537906137184,
+   "groups": 12,
+   "true_groups": 9,
+   "changes": 50,
+   "true_changes": 504
+  },
+  "The Merchant of Venice": {
+   "ami": 0.2107411429489055,
+   "f1": 0.1297071129707113,
+   "groups": 20,
+   "true_groups": 9,
+   "changes": 49,
+   "true_changes": 429
+  },
+  "Twelfth Night": {
+   "ami": 0.21656075198844182,
+   "f1": 0.11720226843100189,
+   "groups": 14,
+   "true_groups": 9,
+   "changes": 46,
+   "true_changes": 483
+  }
+ },
+ "no fingerprints": {
+  "A Midsummer Night's Dream": {
+   "ami": 0.24186896307294592,
+   "f1": 0.09646302250803858,
+   "groups": 7,
+   "true_groups": 9,
+   "changes": 26,
+   "true_changes": 285
+  },
+  "As You Like It": {
+   "ami": 0.24743361959717036,
+   "f1": 0.14784394250513347,
+   "groups": 15,
+   "true_groups": 9,
+   "changes": 45,
+   "true_changes": 442
+  },
+  "Julius Caesar": {
+   "ami": 0.18484452443510463,
+   "f1": 0.06435643564356436,
+   "groups": 7,
+   "true_groups": 9,
+   "changes": 19,
+   "true_changes": 385
+  },
+  "King Lear": {
+   "ami": 0.15131706163109912,
+   "f1": 0.11276948590381426,
+   "groups": 10,
+   "true_groups": 9,
+   "changes": 52,
+   "true_changes": 551
+  },
+  "Much Ado about Nothing": {
+   "ami": 0.1417814042032622,
+   "f1": 0.08041958041958042,
+   "groups": 9,
+   "true_groups": 9,
+   "changes": 31,
+   "true_changes": 541
+  },
+  "Othello": {
+   "ami": 0.0772741160883,
+   "f1": 0.10720887245841035,
+   "groups": 6,
+   "true_groups": 9,
+   "changes": 37,
+   "true_changes": 504
+  },
+  "The Merchant of Venice": {
+   "ami": 0.14835637487982148,
+   "f1": 0.066815144766147,
+   "groups": 9,
+   "true_groups": 9,
+   "changes": 20,
+   "true_changes": 429
+  },
+  "Twelfth Night": {
+   "ami": 0.15173894501149013,
+   "f1": 0.10707456978967496,
+   "groups": 13,
+   "true_groups": 9,
+   "changes": 40,
+   "true_changes": 483
+  }
+ },
+ "no fingerprints, centred": {
+  "A Midsummer Night's Dream": {
+   "ami": 0.2894076941511156,
+   "f1": 0.20606060606060606,
+   "groups": 13,
+   "true_groups": 9,
+   "changes": 45,
+   "true_changes": 285
+  },
+  "As You Like It": {
+   "ami": 0.251241869837001,
+   "f1": 0.17892644135188868,
+   "groups": 17,
+   "true_groups": 9,
+   "changes": 61,
+   "true_changes": 442
+  },
+  "Julius Caesar": {
+   "ami": 0.26107441297202105,
+   "f1": 0.15704387990762125,
+   "groups": 16,
+   "true_groups": 9,
+   "changes": 48,
+   "true_changes": 385
+  },
+  "King Lear": {
+   "ami": 0.16980521320067787,
+   "f1": 0.242152466367713,
+   "groups": 16,
+   "true_groups": 9,
+   "changes": 118,
+   "true_changes": 551
+  },
+  "Much Ado about Nothing": {
+   "ami": 0.1903396522159965,
+   "f1": 0.18269230769230768,
+   "groups": 17,
+   "true_groups": 9,
+   "changes": 83,
+   "true_changes": 541
+  },
+  "Othello": {
+   "ami": 0.1185751692507337,
+   "f1": 0.17465753424657535,
+   "groups": 10,
+   "true_groups": 9,
+   "changes": 80,
+   "true_changes": 504
+  },
+  "The Merchant of Venice": {
+   "ami": 0.21958179799724062,
+   "f1": 0.16768916155419222,
+   "groups": 17,
+   "true_groups": 9,
+   "changes": 60,
+   "true_changes": 429
+  },
+  "Twelfth Night": {
+   "ami": 0.1962421471510558,
+   "f1": 0.2039355992844365,
+   "groups": 14,
+   "true_groups": 9,
+   "changes": 76,
+   "true_changes": 483
+  }
+ },
+ "leader": {
+  "A Midsummer Night's Dream": {
+   "ami": 0.2764290378659599,
+   "f1": 0.554561717352415,
+   "groups": 204,
+   "true_groups": 9,
+   "changes": 274,
+   "true_changes": 285
+  },
+  "As You Like It": {
+   "ami": 0.23241695663370715,
+   "f1": 0.5185185185185185,
+   "groups": 299,
+   "true_groups": 9,
+   "changes": 341,
+   "true_changes": 442
+  },
+  "Julius Caesar": {
+   "ami": 0.2094972624337165,
+   "f1": 0.456973293768546,
+   "groups": 190,
+   "true_groups": 9,
+   "changes": 289,
+   "true_changes": 385
+  },
+  "King Lear": {
+   "ami": 0.22199753438682673,
+   "f1": 0.539553752535497,
+   "groups": 343,
+   "true_groups": 9,
+   "changes": 435,
+   "true_changes": 551
+  },
+  "Much Ado about Nothing": {
+   "ami": 0.22397207457255097,
+   "f1": 0.5519553072625698,
+   "groups": 282,
+   "true_groups": 9,
+   "changes": 354,
+   "true_changes": 541
+  },
+  "Othello": {
+   "ami": 0.18751011020623978,
+   "f1": 0.5284210526315789,
+   "groups": 316,
+   "true_groups": 9,
+   "changes": 446,
+   "true_changes": 504
+  },
+  "The Merchant of Venice": {
+   "ami": 0.22936546055879833,
+   "f1": 0.5221932114882507,
+   "groups": 241,
+   "true_groups": 9,
+   "changes": 337,
+   "true_changes": 429
+  },
+  "Twelfth Night": {
+   "ami": 0.24269673935550626,
+   "f1": 0.5286783042394015,
+   "groups": 265,
+   "true_groups": 9,
+   "changes": 319,
+   "true_changes": 483
+  }
+ },
+ "fastscan before": {
+  "A Midsummer Night's Dream": {
+   "ami": 0.2083083501339377,
+   "f1": 0.12618296529968454,
+   "groups": 13,
+   "true_groups": 9,
+   "changes": 32,
+   "true_changes": 285
+  },
+  "As You Like It": {
+   "ami": 0.1611766013747222,
+   "f1": 0.13991769547325103,
+   "groups": 13,
+   "true_groups": 9,
+   "changes": 44,
+   "true_changes": 442
+  },
+  "Julius Caesar": {
+   "ami": 0.17447353236260704,
+   "f1": 0.0995260663507109,
+   "groups": 10,
+   "true_groups": 9,
+   "changes": 37,
+   "true_changes": 385
+  },
+  "King Lear": {
+   "ami": 0.13147183390493264,
+   "f1": 0.16772151898734178,
+   "groups": 13,
+   "true_groups": 9,
+   "changes": 81,
+   "true_changes": 551
+  },
+  "Much Ado about Nothing": {
+   "ami": 0.11325096832047352,
+   "f1": 0.11262798634812286,
+   "groups": 11,
+   "true_groups": 9,
+   "changes": 45,
+   "true_changes": 541
+  },
+  "Othello": {
+   "ami": 0.12941397505246105,
+   "f1": 0.2010221465076661,
+   "groups": 17,
+   "true_groups": 9,
+   "changes": 83,
+   "true_changes": 504
+  },
+  "The Merchant of Venice": {
+   "ami": 0.16323923510628782,
+   "f1": 0.16115702479338842,
+   "groups": 17,
+   "true_groups": 9,
+   "changes": 55,
+   "true_changes": 429
+  },
+  "Twelfth Night": {
+   "ami": 0.12957127872920482,
+   "f1": 0.128060263653484,
+   "groups": 14,
+   "true_groups": 9,
+   "changes": 48,
+   "true_changes": 483
+  }
+ }
+}

@@ -1,0 +1,4 @@
+{"kind":"scale","code":"conj","how":"fastscan","rows":20000,"least":0.148,"wall":1.044,"cpu":5.060,"pairs":43264,"same":0.8763,"scored":8235,"of_exact":-1.0000}
+{"kind":"scale","code":"conj","how":"fastscan","rows":40000,"least":0.148,"wall":4.243,"cpu":20.878,"pairs":135890,"same":0.8802,"scored":10654,"of_exact":-1.0000}
+{"kind":"scale","code":"conj","how":"fastscan","rows":80000,"least":0.148,"wall":26.424,"cpu":96.500,"pairs":423885,"same":0.8973,"scored":30157,"of_exact":-1.0000}
+{"kind":"scale","code":"conj","how":"fastscan","rows":160000,"least":0.148,"wall":64.034,"cpu":278.314,"pairs":1302812,"same":0.9073,"scored":57624,"of_exact":-1.0000}
