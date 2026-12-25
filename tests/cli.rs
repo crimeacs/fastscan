@@ -73,6 +73,10 @@ fn mistakes_end_with_a_message() {
         (&["alike", "a.fps", "out", "0.8"], "line 2"),
         (&["alike", "a.fps"], "wrong number of arguments"),
         (&["vast", "a.fp", "out", "0.8"], "whole number of rows"),
+        (&["proteins", "a.fasta"], "needs an input and an output file"),
+        (&["proteins", "missing.fasta", "out"], "cannot read missing.fasta"),
+        (&["proteins", "a.jsonl", "out"], "no FASTA records"),
+        (&["proteins", "a.jsonl", "out", "--identity", "0.5"], "--identity must be from 0.9 to 1"),
         (&["vast", "missing.fp", "out", "0.8"], "cannot read missing.fp"),
         (&["pairs", "a.fp", "out", "115", "5"], "whole number of 2,048-bit"),
         (&["fingerprint", "a.fp", "o", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1"], "not a little-endian SAC file"),
@@ -168,6 +172,26 @@ fn vast_finds_pairs_and_leaves_no_files() {
     assert_eq!((code, lines), (0, vec!["0\t2\t1.0000", "0\t3\t0.9900", "2\t3\t0.9900"]), "{err}");
     assert!(out.contains("n=4 pairs=3"), "{out}");
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2);
+}
+
+#[test]
+fn proteins_in_clusters() {
+    let folder = Folder::new("proteins");
+    let long = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALR";
+    let near = long.replace("QAPILS", "QAPVLS");
+    let other: String = long.chars().rev().collect();
+    folder.write("in.fasta", format!(">sp|A one\n{}\n{}\n>B two\n{near}\n>C\n{other}\n>D\n{}\n>E", &long[..60], &long[60..], long.to_lowercase()));
+    let (code, out, err) = folder.run(&["proteins", "in.fasta", "out.tsv", "--representatives", "heads.fasta", "-j", "2"], "");
+    assert_eq!((code, folder.read("out.tsv").as_str()), (0, "sp|A\tsp|A\nsp|A\tB\nC\tC\nsp|A\tD\nE\tE\n"), "{err}");
+    assert!(out.starts_with("proteins=5 clusters=3 pairs=1"), "{out}");
+    assert_eq!(folder.read("heads.fasta"), format!(">sp|A one\n{}\n{}\n>C\n{other}\n>E\n", &long[..60], &long[60..]));
+    let (code, out, _) = folder.run(&["proteins", "in.fasta", "-", "--identity=1"], "");
+    assert_eq!((code, out.as_str()), (0, "sp|A\tsp|A\nB\tB\nC\tC\nsp|A\tD\nE\tE\n"));
+    let (code, _, err) = folder.run(&["proteins", "in.fasta", "out.tsv", "--most-pairs", "0"], "");
+    assert!(code == 2 && err.contains("more than 0 pairs"), "{err}");
+    folder.write("dna.fasta", ">x\nACGTTGCANNACGT\n");
+    let (code, _, err) = folder.run(&["proteins", "dna.fasta", "out.tsv"], "");
+    assert!(code == 2 && err.contains("looks like DNA"), "{err}");
 }
 
 #[test]

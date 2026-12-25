@@ -10,6 +10,7 @@ use fastscan::join;
 use fastscan::mars;
 use fastscan::par;
 use fastscan::pmdm;
+use fastscan::proteins;
 use fastscan::quant;
 use fastscan::search;
 use fastscan::studio;
@@ -24,10 +25,11 @@ fastscan finds all similar pairs among millions of items without comparing them 
   fastscan clones [PATH...]              repeated code, also with other names and changed lines
   fastscan jscpd [PATH...]               the same with the options of jscpd
   fastscan dedup IN.jsonl [OUT.jsonl]    near-duplicate records in a dataset, or shared with another
+  fastscan proteins IN.fasta OUT.tsv     clusters of proteins that are at least 90% identical
   fastscan pmdm-lint IN.xml...           pre-deposit PubMed / JATS XML carried-over abstract linter
   fastscan hook                          for coding agents: checks each edit for repeated code
 
-The first four explain their options with --help. On recordings and other signals:
+The first five explain their options with --help. On recordings and other signals:
 
   fastscan discover IN.sac|IN.wav [OUT_DIR] [SIMILARITY] [THREADS]
                                          repeating moments in one recording, and their stacks
@@ -273,6 +275,9 @@ fn main() {
         }
         (Some("jscpd"), _) => {
             clones::run_cli(&args[2..], true);
+        }
+        (Some("proteins"), _) => {
+            proteins::run_cli(&args[2..]);
         }
         (Some("dedup"), _) => {
             dedup::run_cli(&args[2..]);
