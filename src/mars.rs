@@ -2249,7 +2249,7 @@ pub fn load_mqs_catalog(cache_dir: &Path) -> Vec<MqsEvent> {
             if let Some(q_str) = extract_xml_tag(o_blk, "locationQuality")
                 && let Some(ch) = q_str.rsplit('#').next().and_then(|s| s.chars().next())
                 && ch < best_q
-                && matches!(ch, 'A' | 'B' | 'C' | 'D')
+                && matches!(ch, 'A'..='D')
             {
                 best_q = ch;
             }
