@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Protein matches: news or not</title>
+<meta name="claude:search" content="A one-page decision brief, made for a phone, on whether protein matches found by a large similarity search are new to UniProt. Answer first, then prior work, results from a random sample of 300, implications, and a decision with a recommendation. Deep purple opening with a grid of 300 dots, white sections below.">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#150c1a);--ink:light-dark(#24122c,#f3ebf6);--soft:light-dark(#66566e,#bcaac4);--line:light-dark(#e2d8e6,#3d2b45);--tint:light-dark(#f3e6f8,#3a1c48);--bar:light-dark(#4a1f5c,#d3a6e6);--hot:light-dark(#d6481f,#ff8a5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Inter,-apple-system,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header,section{padding:32px max(5vw,20px)}header>*,section>*{max-width:660px;margin-inline:auto}header{background:#4a1f5c;color:#fff}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.1;text-wrap:balance}h1{font-size:clamp(33px,9vw,48px);margin-block:0 14px}h2{font-size:27px;margin-block:4px 14px}h3{font-size:19px;line-height:1.25;margin-block:28px 8px}
+p{margin-block:0 14px}.k{font-size:15px;font-weight:600;color:var(--soft);margin-bottom:0}section{border-top:1px solid var(--line)}a{color:var(--bar)}a:focus-visible{outline:3px solid var(--bar);outline-offset:2px}
+.s{font-size:14px;line-height:1.4;color:var(--soft)}header .s{color:#e6d3ee}ul{padding-left:20px;margin-block:0 14px}li{margin-bottom:9px}svg{display:block;width:100%;height:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-block:18px 8px}.two p{font-size:15px;font-weight:600;margin:0 0 4px}
+.rule{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;border-top:1px solid var(--line);padding:12px 0}.rule b{min-width:52px}.rule .no{color:var(--hot)}.rule span{font-size:16px}
+.b p{display:flex;justify-content:space-between;margin:10px 0 4px;font-size:15px;font-weight:600}.b i{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--bar)}
+.reach{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--soft)}.reach i{flex:1;background:var(--bar);border-radius:2px 2px 0 0}.reach i.h{background:var(--hot)}.ax{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin:4px 0 10px}
+.go{background:var(--tint)}.go .k{color:var(--ink)}.o{border-top:1px solid color-mix(in srgb,var(--ink) 25%,transparent);padding-block:16px 2px}.o h3{margin-top:0}
+
+.dots{display:grid;grid-template-columns:repeat(20,1fr);gap:4px;margin:20px 0 10px}.dots i{aspect-ratio:1;border-radius:50%;background:#c9a0dc}.dots i.n{background:#ff8a5c}
+.key span{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;background:#c9a0dc}.key span.n{background:#ff8a5c}
+.b i.h{background:var(--hot)}</style></head><body>
+<header><h1>The new protein matches are real, but mostly not news</h1>
+<p>UniProt already knew something useful about 79% of a random sample. The other 21% were all added in its latest release, so it has probably just not reached them yet.</p>
+<div class="dots" role="img" aria-label="300 proteins: 236 already annotated or linked, 64 with nothing"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i><i class="n"></i></div>
+<p class="s key"><span></span>236 already linked or annotated<br><span class="n"></span>64 with nothing yet</p></header>
+
+<section><p class="k">What was</p><h2>The sweep was already done; its value was not tested</h2>
+<ul><li><b>The sweep:</b> another session searched all 153.6 million TrEMBL proteins today. It found 80,780 unnamed ones that closely match a named protein. The older setting finds 48,335.</li>
+<li><b>The new part:</b> 32,445 matches, cut to a shortlist of 12,031 with solid, clearly named partners.</li>
+<li><b>Others do this already:</b> <a href="https://rest.uniprot.org/help/uniref">UniRef90</a> groups proteins at 90% identity, and <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8743544">Bakta</a> uses those groups to name bacterial proteins.</li>
+<li><b>Not found:</b> any published count like ours. The check was short, so that is weak evidence.</li></ul></section>
+
+<section><p class="k">Results</p><h2>300 random proteins from the shortlist</h2>
+<div class="b"><p><span>Already has a family or domain</span><span>71%</span></p><i style="width:71%"></i><p><span>Already has a function term</span><span>62%</span></p><i style="width:62%"></i><p><span>Same UniRef90 group as its match</span><span>48%</span></p><i style="width:48%"></i><p><span>None of the three</span><span>21%</span></p><i class="h" style="width:21%"></i></div>
+<p class="s" style="margin-top:8px">The first three overlap. The likely range for the last is 17 to 26%.</p>
+<h3>The 21% are simply new</h3>
+<div class="b"><p><span>Added November 2026: nothing yet</span><span>64 of 84</span></p><i class="h" style="width:76%"></i><p><span>Added earlier: nothing yet</span><span>0 of 216</span></p><i style="width:1px"></i></div>
+<p style="margin-top:14px">Of those 64, 47 sit in a group whose name already says what the protein is. That leaves 17, such as elongation factor 2 and cofilin: well-known proteins in newly sequenced species.</p>
+<h3>A second session agrees</h3>
+<p>It checked 1,000 proteins of the same shortlist at the same time, in a different way. 72% already had a family or function. Of the 279 without anything useful, 274 came with the November release.</p>
+<h3>Against the rule set beforehand</h3>
+<p>50% or more with nothing meant go on; under 20% meant stop calling them findings. 21% falls between, where only the 64 deserved a look. The look at dates and group names was added after seeing that result.</p>
+<h3>Read with care</h3>
+<ul><li>The sample covers the shortlist, not all 80,780 matches.</li><li>A family or function term is less than an exact name. 272 of the 300 are still called “Uncharacterized protein”.</li><li>That UniProt will fill in the new entries is my inference from the dates. I found no statement of it.</li></ul></section>
+
+<section><p class="k">Implications</p><h2>The edge is cost, not discovery</h2>
+<ul><li><b>Do not call these discoveries.</b> They are a list of names UniProt could tidy.</li>
+<li><b>Sending them in looks hard.</b> <a href="https://rest.uniprot.org/help/submissions">Corrections go one entry at a time</a>, and I found no route for bulk names.</li>
+<li><b>What still stands:</b> grouping 576,073 proteins at 90% took 7 times fewer cycles than MMseqs2, with slightly better recall on whole-protein matches.</li>
+<li><b>What threatens it:</b> at the last doubling, fastscan’s main step cost 3.1 times as much, not 2. If that holds and MMseqs2 grows in step with the data, the lead is gone near 30 million proteins. That is a rough extrapolation.</li></ul></section>
+
+<section class="go"><p class="k">Decision</p><h2>What should the protein work prove next?</h2>
+<div class="o"><h3>Recommended: find where the lead ends</h3><p>Run fastscan and MMseqs2 on 1, 4 and 16 million real proteins, counting cycles and recall. The data is already on this Mac, so nothing needs downloading. If the lead holds at 16 million, there is a real tool to offer. If it is gone, we stop or fix the growth first.</p></div>
+<div class="o"><h3>Already started elsewhere: a blind name test</h3><p>The other session is setting up a test that freezes names for the unprocessed entries, to score once UniProt has named them. It is cheap and measures how good the names are, but not what the search is worth.</p></div>
+<div class="o"><h3>Not advised: search more proteins for names</h3><p>A bigger sweep would mostly find more of the same.</p></div></section>
+</body></html>

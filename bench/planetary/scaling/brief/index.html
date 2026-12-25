@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fastscan protein clustering, confirmed</title>
+<meta name="claude:search" content="A one-page decision brief, made for a phone, on confirming the cost of grouping 16 million fresh proteins with fastscan, MMseqs2 and DIAMOND. Answer first, then prior state, results, implications and a decision with a recommendation. Deep green opening with four bars of processor cycles, white sections below.">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1615);--ink:light-dark(#102523,#e8f3f1);--soft:light-dark(#526663,#a3bab6);--line:light-dark(#d6e2e0,#26403d);--tint:light-dark(#e0f2ef,#123532);--bar:light-dark(#0f3d3a,#8fd3c8);--hot:light-dark(#d6481f,#ff8a5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Inter,-apple-system,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header,section{padding:32px max(5vw,20px)}header>*,section>*{max-width:660px;margin-inline:auto}header{background:#0f3d3a;color:#fff}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.1;text-wrap:balance}h1{font-size:clamp(33px,9vw,48px);margin-block:0 14px}h2{font-size:27px;margin-block:4px 14px}h3{font-size:19px;line-height:1.25;margin-block:28px 8px}
+p{margin-block:0 14px}.k{font-size:15px;font-weight:600;color:var(--soft);margin-bottom:0}section{border-top:1px solid var(--line)}a{color:var(--bar)}a:focus-visible{outline:3px solid var(--bar);outline-offset:2px}
+.s{font-size:14px;line-height:1.4;color:var(--soft)}header .s{color:#c5e2dd}ul{padding-left:20px;margin-block:0 14px}li{margin-bottom:9px}svg{display:block;width:100%;height:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-block:18px 8px}.two p{font-size:15px;font-weight:600;margin:0 0 4px}
+.rule{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;border-top:1px solid var(--line);padding:12px 0}.rule b{min-width:52px}.rule .no{color:var(--hot)}.rule span{font-size:16px}
+.b p{display:flex;justify-content:space-between;margin:10px 0 4px;font-size:15px;font-weight:600}.b i{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--bar)}
+.reach{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--soft)}.reach i{flex:1;background:var(--bar);border-radius:2px 2px 0 0}.reach i.h{background:var(--hot)}.ax{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin:4px 0 10px}
+.go{background:var(--tint)}.go .k{color:var(--ink)}.o{border-top:1px solid color-mix(in srgb,var(--ink) 25%,transparent);padding-block:16px 2px}.o h3{margin-top:0}
+
+.b i.h{background:var(--hot)}header .b i{background:#7fb9b0}header .b i.h{background:#ff8a5c}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums;margin-block:12px 10px}th,td{text-align:right;padding:9px 0 9px 6px;border-top:1px solid var(--line);vertical-align:top}th{font-size:13px;line-height:1.3;color:var(--soft);font-weight:600;border:0}th:first-child,td:first-child{text-align:left;padding-left:0}tr.me td{font-weight:600}
+</style></head><body>
+<header><h1>The protein lead holds on 16 million fresh proteins</h1>
+<p>The new command <b>fastscan proteins</b> groups them with 5.7 times fewer processor cycles than DIAMOND and 19 times fewer than MMseqs2’s default. It finds at least as many true pairs as either. It misses some pairs right at 90%, and it is slow on large families of near copies.</p>
+<div class="b"><p><span>fastscan</span><span>2,135</span></p><i class=h style="width:5.2%"></i><p><span>DIAMOND</span><span>12,192</span></p><i style="width:29.7%"></i><p><span>MMseqs2, older method</span><span>12,990</span></p><i style="width:31.7%"></i><p><span>MMseqs2, current default</span><span>41,029</span></p><i style="width:100.0%"></i></div>
+<p class="s" style="margin-top:14px">Billions of processor cycles to group 16 million proteins at 90% identity. Shorter is better.</p></header>
+
+<section><p class="k">What was</p><h2>A lead found on data I had already seen</h2>
+<p>On a first sample of 16 million TrEMBL proteins, a repaired fastscan was 5.6 times cheaper than DIAMOND and 17.6 times cheaper than MMseqs2’s default. But I had made both repairs after seeing earlier results on that sample, so the lead could have been partly luck.</p>
+<p>MMseqs2 and DIAMOND are the standard tools. They compare each protein with one representative per group, so their cost grows <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6026198/">almost in line with the data</a>. fastscan looks for every similar pair, which costs more as the data grows.</p>
+<p>So you agreed to two things: make it a real command, and test it on proteins that were not in the first sample.</p></section>
+
+<section><p class="k">Results</p><h2>Confirmed on both counts</h2>
+<p>I wrote down what would count as confirmed before searching the fresh proteins, and changed nothing after the first run.</p>
+<table><tr><th>Against</th><th>Needed</th><th>First sample</th><th>Fresh sample</th></tr><tr class="me"><td>Cheapest rival, DIAMOND</td><td>4×</td><td>5.6×</td><td>5.7×</td></tr><tr class="me"><td>MMseqs2, default</td><td>12×</td><td>17.6×</td><td>19.2×</td></tr><tr class="me"><td>True pairs found, against MMseqs2’s default</td><td>at most 2 points fewer</td><td>1.5 more</td><td>4.0 more</td></tr></table>
+<h3>True pairs found</h3>
+<table><tr><th>Identity of the pair</th><th>90–95%</th><th>95–98%</th><th>98–100%</th></tr><tr class="me"><td>fastscan</td><td>91%</td><td>96%</td><td>100%</td></tr><tr><td>MMseqs2, default</td><td>85%</td><td>94%</td><td>99%</td></tr><tr><td>DIAMOND</td><td>58%</td><td>81%</td><td>96%</td></tr><tr><td>MMseqs2, older</td><td>52%</td><td>73%</td><td>91%</td></tr></table>
+<p>The 4 point difference from MMseqs2’s default is within chance (95% interval −2 to 10), so call the two equal. DIAMOND and the older MMseqs2 clearly miss more.</p>
+<p class="s">Checked on 1,881 true pairs, found by comparing 1,000 random proteins with all 16 million by exact edit distance.</p>
+<h3>The command itself</h3>
+<ul><li><b>Time and memory.</b> 110 seconds and 4.2 GB. MMseqs2’s default took 46 minutes, DIAMOND 9.</li>
+<li><b>Real files work.</b> With TrEMBL’s original names it gives the same clusters and costs 12% more, for longer names to read and write. Then the leads are 5.1 and 17.2 times.</li>
+<li><b>Tests.</b> All pass on this Mac, including clusters checked against a brute-force version. Linux, Windows and the oldest supported Rust are checked on GitHub.</li></ul></section>
+
+<section><p class="k">Implications</p><h2>A claim you can make, up to 16 million proteins</h2>
+<ul><li><b>The claim is now safe to state:</b> on 16 million TrEMBL proteins at 90% identity, the quality of MMseqs2’s default for about a twentieth of the computing.</li>
+<li><b>Don’t claim all of TrEMBL.</b> The lead over DIAMOND was 23 times at 1 million proteins, 14 at 4 million and 5.6 at 16 million. If that goes on, it ends somewhere between 120 and 210 million; TrEMBL has 154 million. That is a projection, not a run.</li>
+<li><b>It misses pairs right at 90%.</b> In the hardest made-up case, changes at random places at exactly 90%, it finds 54% at a length of 20 letters, 68% at 100 and 90% at 1,000. From 93% on it finds nearly all.</li>
+<li><b>Large families are slow.</b> 10,000 variants of one protein took 99 seconds, 20,000 took 333. It is the wrong tool for virus surveillance data.</li>
+<li><b>Memory ends sooner.</b> The list of all similar pairs for the whole of TrEMBL would not fit in this Mac’s 36 GB. The command stops with a message when there are too many pairs.</li></ul>
+<h3>What could make this look better than it is</h3>
+<ul><li>“True pair” means 90% identity over the whole protein. That is fastscan’s own definition; the rivals ask for 90% in the matching part and 80% coverage.</li>
+<li>Each tool ran once on the fresh sample, on a Mac busy with other work. Repeats on the first sample differed by up to 6%.</li>
+<li>Both samples are random tenths of TrEMBL. A protein has fewer relatives there than in the whole.</li></ul></section>
+
+<section class="go"><p class="k">Decision</p><h2>Merged. What next?</h2>
+<p>You merged it on 24 December: <a href="https://github.com/crimeacs/fastscan/pull/13">the pull request</a> has the command, the numbers and the limits. All checks passed on Linux, Windows and macOS.</p>
+<div class="o"><h3>Recommended: ship it with the next release</h3><p>It is in the main branch, but people get it only when you publish a version. State the claim for 16 million proteins, and keep the limits next to it.</p></div>
+<div class="o"><h3>Later, only if someone needs it: fix the growth</h3><p>Compare each protein with a few representatives instead of all its neighbours. That should cure both the growth and the slow large families, but it gives up the full list of pairs, and DIAMOND already does it well.</p></div></section>
+</body></html>

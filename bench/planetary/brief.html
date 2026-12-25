@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Protein sweep decision</title>
+<meta name="claude:search" content="A one-page decision brief for a phone about a repeated protein similarity sweep: answer first, then what was known, results, implications and the decision to make. Bars compare how many matches the old and new search settings find. Also: executive summary, status memo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Figtree:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1130);--ink:light-dark(#12163a,#eceefb);--soft:light-dark(#545a7d,#aeb4d8);--line:light-dark(#d9dcec,#30376a);--blue:light-dark(#2438b8,#93a3ff);--rest:light-dark(#b4b9d1,#565e92);--tint:light-dark(#e9ecfb,#1a2152)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Figtree,-apple-system,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+section,header{padding:36px max(20px,calc(50vw - 330px))}
+header{background:#2438b8;color:#fff;padding-top:28px;padding-bottom:32px}
+h1,h2,h3{font-family:"Familjen Grotesk",-apple-system,sans-serif;font-weight:700;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(33px,9vw,46px)}h2{font-size:27px;margin-bottom:14px}h3{font-size:19px;line-height:1.2;margin:28px 0 10px}
+p{margin:0 0 14px}header p{margin:14px 0 0}
+.label{font-size:15px;font-weight:600;color:var(--blue);margin:0 0 6px}header .label{color:#d5dbff;margin:0 0 8px}
+section+section{border-top:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:24px}
+.pair b{display:block;font:700 44px/1 "Familjen Grotesk",sans-serif}.pair span{font-size:15px;line-height:1.3;display:block;margin:4px 0 0}
+.note{font-size:14px;line-height:1.45;color:var(--soft)}header .note{color:#d5dbff}
+.row{margin:0 0 14px}.row div:first-child{display:flex;justify-content:space-between;gap:12px;font-size:16px}.row b{white-space:nowrap}
+.bar{height:14px;border-radius:0 4px 4px 0;background:var(--rest);margin-top:4px}.us .bar{background:var(--blue)}.us{font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}th{font-size:14px;color:var(--soft);font-weight:600;line-height:1.25;vertical-align:bottom}th,td{text-align:right;padding:9px 0 9px 8px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0}tr.new td{font-weight:700;color:var(--blue)}
+ul{margin:0;padding-left:20px}li{margin-bottom:10px}
+.rec{background:var(--tint)}
+</style></head><body>
+<header>
+<p class="label">Answer</p>
+<h1>The search is closed: no new protein.</h1>
+<p>All four leads resemble known protein families once their shapes are compared. One still carries a testable idea.</p>
+<div class="pair"><div><b>0</b><span>of 4 leads are new to science</span></div><div><b>1</b><span>is worth a note: lead 1</span></div></div>
+<p class="note">Before this test: 41 candidate groups, 31 of them on mobile DNA.</p>
+</header>
+
+<section><p class="label">What was</p><h2>Two searches, no discovery yet</h2>
+<ul>
+<li><b>Matching unnamed proteins to named ones</b> gave 80,780 matches, but UniProt already describes 72% of a sample, and the rest are new entries it has not processed.</li>
+<li><b>The blind test is sealed:</b> names for 25,605 new entries, to be scored at a later UniProt release.</li>
+<li><b>The literature:</b> UniProt already groups proteins at 90% identity (UniRef90). Unknown families and contamination have been studied. I found no study of unnamed groups shared across phyla.</li>
+</ul></section>
+
+<section><p class="label">Results</p><h2>The search across phyla</h2>
+<table><tbody>
+<tr><td>Unnamed groups, 5 or more members</td><td>257,418</td></tr>
+<tr><td>Span more than one phylum</td><td>4,359</td></tr>
+<tr><td>No member described anywhere</td><td>542</td></tr>
+<tr><td>Not just a virus and its host, or a known artefact</td><td>253</td></tr>
+<tr class="new"><td>Two or more species on each side</td><td>41</td></tr></tbody></table>
+<p class="note" style="margin-top:10px">UniRef90, release 2026_04. I cancelled my own all-against-all run, because UniRef90 already holds the groups.</p>
+<h3>What the 41 are</h3>
+<table><tbody>
+<tr><td>On mobile DNA</td><td>31</td></tr>
+<tr><td>Contamination or mislabelled species</td><td>5</td></tr>
+<tr><td>Unclear</td><td>1</td></tr>
+<tr class="new"><td>Leads</td><td>4</td></tr></tbody></table>
+<p class="note" style="margin-top:10px">Judged from the genes next to 147 members. One all-animal group reads like human satellite DNA.</p>
+<h3>The four leads, tested by shape</h3>
+<table><tbody>
+<tr><td><b>Lead 1</b>, 309 letters: shaped like the core of an enzyme that loads histidine onto tRNA</td><td>Known shape</td></tr>
+<tr><td><b>Lead 2</b>, 461 letters: related to DNA-cutting and transposon enzymes</td><td>Mobile DNA</td></tr>
+<tr><td><b>Lead 3</b>, 104 letters: related to a catalogued family of unknown function</td><td>Known family</td></tr>
+<tr><td><b>Lead 4</b>, 81 letters: related to an immunity protein against bacterial toxins</td><td>Known family</td></tr></tbody></table>
+<p class="note" style="margin-top:10px">Predicted structures from AlphaFold DB, compared with Foldseek. A sequence search of Pfam found nothing significant for any of them. A second method, HHpred, agrees on lead 1 (98.6% probability) and finds nothing clear for lead 4; I ran it on those two only.</p>
+<h3>What is left of lead 1</h3>
+<p>Its sequence matches no catalogued family, but its shape matches a tRNA-loading enzyme at 10–15% identity. In all three genomes I read, it sits beside an acetyltransferase gene, and the pair occurs in two phyla. Some antibiotics imitate what such enzymes make, and acetyltransferases disarm them. That is a guess, not a result.</p>
+<h3>Earlier: the sweep against named proteins</h3>
+<p>UniProt already describes 721 of 1,000 sampled matches, and 274 more are unprocessed new entries. For 717 pairs with domains on both sides, all share at least one.</p>
+<h3>The sweep: almost all the gain is at 90–95% identity</h3>
+<div id="tiers"></div>
+<p class="note">Unnamed proteins, by identity to their closest named protein. Both settings were run on the same data with the same exact check, so the old one gives 48,335 here. The first sweep estimated identity and checked only four candidates each, which probably explains its 44,292.</p>
+<h3>The two sweeps agree where they should</h3>
+<p>Proteins read (153,646,132), unnamed (33,034,046), searched (30,883,578) and identical matches (5,272) are all exactly the same as in your first sweep.</p>
+<h3>How good are the 32,445 new matches?</h3>
+<table><tbody>
+<tr><td>All close matches carry one and the same name</td><td>80%</td></tr>
+<tr><td>The named protein has been observed in experiments, not only predicted</td><td>49%</td></tr>
+<tr><td>The name says something specific</td><td>95%</td></tr>
+<tr class="new"><td>Pass all three checks: the shortlist</td><td>12,031</td></tr></tbody></table>
+<p class="note" style="margin-top:10px">“Observed” means the protein is known to exist. It does not mean its function was tested.</p>
+<h3>Cost of the whole sweep</h3>
+<p>2,115 billion cycles and 3,686 billion instructions, not counting unpacking the file. No other tool was run on TrEMBL, so this is not a comparison.</p></section>
+
+<section><p class="label">Implications</p><h2>Near-identical proteins are a poor place to look</h2>
+<ul>
+<li><b>At 90% identity, the databases have been there first.</b> What they leave is mobile DNA, contamination and families known by shape.</li>
+<li><b>Empty name fields mislead.</b> “Uncharacterized” proteins usually have a family, or a recognisable shape.</li>
+<li><b>FastScan was not needed for this search.</b> Its measured strength here is cost: 5 to 7 times fewer cycles than MMseqs2 and DIAMOND on Swiss-Prot.</li>
+<li><b>Not covered:</b> groups with fewer than 5 members, and 569 groups whose members are no longer in UniProt.</li>
+</ul></section>
+
+<section class="rec"><p class="label">Decision</p><h2>Close the protein line?</h2>
+<p><b>I recommend yes.</b> Three searches gave solid negatives and one modest hypothesis. More filtering of the same data is unlikely to change that.</p>
+<ul>
+<li><b>Keep:</b> the sealed blind test, to be scored at UniProt's next release, and the cost comparison with MMseqs2 and DIAMOND.</li>
+<li><b>Lead 1</b> is written down with its evidence. Testing it needs a laboratory or a specialist.</li>
+<li><b>For discovery,</b> FastScan needs data that nobody has grouped yet. Protein databases are grouped already.</li>
+</ul></section>
+<script>{
+document.getElementById('tiers').innerHTML=[['90–95% identical',43055,11968],['95% or more, not identical',32453,31095],['Identical',5272,5272]].map(([t,n,o])=>`<h3>${t}</h3>`+[['New setting',n,1],['Old setting',o]].map(([l,v,u])=>`<div class="row${u?' us':''}" style="margin-bottom:8px"><div><span>${l}</span><b>${v.toLocaleString('en')}</b></div><div class="bar" style="width:${v/430.55}%"></div></div>`).join('')).join('');
+}</script></body></html>

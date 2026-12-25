@@ -1,0 +1,17 @@
+[package]
+name = "planetary"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Main at pull request 13, which has `vast` and `proteins`. The scale-1b worktree is no longer needed.
+fastscan-cli = { git = "https://github.com/crimeacs/fastscan", rev = "9dee6505382df28cf9596fc3d11014d95261f0cf" }
+
+[workspace]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = 1
