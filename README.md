@@ -110,7 +110,7 @@ Blocks below 50 tokens or 8 lines are not reported, unless you lower `--min-toke
 **GitHub Actions**, with the results in code scanning:
 
 ```yaml
-- uses: crimeacs/fastscan@v0.4.0
+- uses: crimeacs/fastscan@v0.5.0
   id: fastscan
   with:
     path: ./src

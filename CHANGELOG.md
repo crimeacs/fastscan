@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.5.0 (2026-12-25)
 
 ### Added
 
@@ -13,23 +13,6 @@
   of the pairs are found, by an estimate from two sets of tables that agree. 576,073 proteins at a similarity of 0.7 take
   3.3 billion cycles, from 8.0, and keep 99.95% of the pairs. 600,000 molecules at 0.8 take 7.9, from 11.1, and keep
   99.96%. With few pairs it does not stop early. The missing pairs are mostly close to the limit.
-
-### Changed
-
-- `alike` takes the largest row into account in its first filter. Where rows have equal numbers of ones, as codes of vectors
-  do, this rejects most candidates earlier: 172,032 rows of neuron weights at 0.4 take 3.4 billion cycles, from 6.0, and
-  151,669 token embeddings 27.6, from 33.9. The pairs were the same on all seven datasets tried.
-
-### Fixed
-
-- `fastscan dedup --against` compared the records within each file too, and then threw those pairs away. It now compares
-  only records of different files. 200,000 training records against 30,106 benchmark questions at a similarity of 0.5
-  take 24 s of processor time, from 90 s, and at the usual 0.8 2.7 s, from 3.4 s. The pairs are the same.
-
-## 0.5.0 (2026-12-23)
-
-### Added
-
 - `fastscan discover` finds the repeating moments in one SAC or WAV recording, and their stacks. `fastscan studio` shows
   them in a browser.
 - `fastscan mars` searches the recordings of the whole NASA InSight mission, 2019 to 2022, and `fastscan mars-density`
@@ -38,13 +21,20 @@
   trade on paper only. If `COINBASE_API_KEY` is set, or is in a `.env` file, `coinbase-paper` uses it to sign in to Coinbase.
 - The library has the modules `atlas`, `discover`, `mars`, `mseed`, `quant` and `studio`.
 
-### Fixed
-
-- npm: `npx fastscan-clones pmdm-lint` ran `clones` in 0.4.0. Version 0.4.1, which was for npm only, had this fix first.
-
 ### Changed
 
+- `alike` takes the largest row into account in its first filter. Where rows have equal numbers of ones, as codes of vectors
+  do, this rejects most candidates earlier: 172,032 rows of neuron weights at 0.4 take 3.4 billion cycles, from 6.0, and
+  151,669 token embeddings 27.6, from 33.9. The pairs were the same on all seven datasets tried.
+- The package on crates.io no longer contains the draft paper, which had made it too large.
 - The macOS tests have their own workflow, and are tried again when GitHub has no machine for them.
+
+### Fixed
+
+- `fastscan dedup --against` compared the records within each file too, and then threw those pairs away. It now compares
+  only records of different files. 200,000 training records against 30,106 benchmark questions at a similarity of 0.5
+  take 24 s of processor time, from 90 s, and at the usual 0.8 2.7 s, from 3.4 s. The pairs are the same.
+- npm: `npx fastscan-clones pmdm-lint` ran `clones` in 0.4.0. Version 0.4.1, which was for npm only, had this fix first.
 
 ## 0.4.0 (2026-12-23)
 
