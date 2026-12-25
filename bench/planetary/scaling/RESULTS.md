@@ -58,8 +58,8 @@ Random substitutions, 5,000 pairs a point. Found at exactly 90%: length 20 54%, 
 One family of 1,200-letter variants: 2,500 6 s, 5,000 24 s, 10,000 99 s, 20,000 333 s (5.0 GB); a run at 40,000 was stopped by me. The rivals were not run on these.
 
 ## Status and how to repeat (25 Dec 2026)
-- `fastscan proteins` is in main (crimeacs/fastscan#13, 9dee650), not in a release. Its numbers and limits: `docs/benchmarks.md` there.
-- `Cargo.toml` of bench/planetary now builds against that commit; checked. All of bench/planetary is uncommitted.
+- `fastscan proteins` is in main (crimeacs/fastscan#13, 9dee650) and in release 0.5.0. Its numbers and limits: `docs/benchmarks.md` there.
+- `Cargo.toml` of bench/planetary now builds against that commit; checked. All of bench/planetary is on the branch planetary-bench.
 - `fresh.sh` remakes every rival's run. Its databases and temporary folders (`fresh/db`, `mmtmp1`, `mmtmp2`) and `scaling/16002194.fa` were deleted on 24 Dec to free disk; `bench.sh` remakes the last from `all.fa`.
 - Left in ~/.cache/fastscan-planetary: `fresh/` 22 GB, `scaling/` 16 GB. Small and worth keeping: `*.tsv`, `*.time`, `out.txt`, `truth.tsv`. The sequence files can be drawn again from `trembl/`.
 - Not done: comparing with representatives only, which would cure both the growth and the slow large families; all of TrEMBL; rivals on large families and on made-up pairs at 90%.

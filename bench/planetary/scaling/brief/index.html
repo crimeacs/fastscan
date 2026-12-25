@@ -54,8 +54,8 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 <li>Each tool ran once on the fresh sample, on a Mac busy with other work. Repeats on the first sample differed by up to 6%.</li>
 <li>Both samples are random tenths of TrEMBL. A protein has fewer relatives there than in the whole.</li></ul></section>
 
-<section class="go"><p class="k">Decision</p><h2>Merged. What next?</h2>
+<section class="go"><p class="k">Decision</p><h2>Released. What next?</h2>
 <p>You merged it on 24 December: <a href="https://github.com/crimeacs/fastscan/pull/13">the pull request</a> has the command, the numbers and the limits. All checks passed on Linux, Windows and macOS.</p>
-<div class="o"><h3>Recommended: ship it with the next release</h3><p>It is in the main branch, but people get it only when you publish a version. State the claim for 16 million proteins, and keep the limits next to it.</p></div>
+<div class="o"><h3>Recommended: finish the release</h3><p><a href="https://github.com/crimeacs/fastscan/releases/tag/v0.5.0">Version 0.5.0</a> is on GitHub since 25 December and has the command. crates.io, PyPI and npm still need your sign-in. State the claim for 16 million proteins, and keep the limits next to it.</p></div>
 <div class="o"><h3>Later, only if someone needs it: fix the growth</h3><p>Compare each protein with a few representatives instead of all its neighbours. That should cure both the growth and the slow large families, but it gives up the full list of pairs, and DIAMOND already does it well.</p></div></section>
 </body></html>
