@@ -164,7 +164,7 @@ fn wide(data: &[u8], row_bytes: usize, least: f64, early: bool, threads: usize) 
                 both += (a & b).count_ones();
                 either += (a | b).count_ones();
             }
-            (both > 0 && both as f64 >= least * either as f64 - 1e-9).then(|| (i, j, both as f32 / either as f32))
+            (both > 0 && both as f64 >= least * either as f64 - 1e-9).then_some((i, j, both as f32 / either as f32))
         });
         checked.collect::<Vec<_>>()
     })
@@ -705,7 +705,7 @@ fn cross_find_indexed(
 }
 
 #[cfg(unix)]
-mod tile_view {
+pub(crate) mod tile_view {
     use std::fs::File;
     use std::io;
     use std::os::fd::AsRawFd;
@@ -763,7 +763,7 @@ mod tile_view {
 }
 
 #[cfg(not(unix))]
-mod tile_view {
+pub(crate) mod tile_view {
     use std::fs::File;
     use std::io::{self, Read, Seek, SeekFrom};
 
