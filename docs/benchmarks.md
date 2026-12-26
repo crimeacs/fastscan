@@ -58,6 +58,30 @@ Billions of cycles for the same rows in memory:
 
 Below one or two million abstracts, `alike` takes less.
 
+### Loose similarity
+
+`alike` and `vast` are made for pairs that share much. Two measurements show where that ends.
+
+**`alike` misses pairs when the limit is low.** Share of the pairs found by `alike` of version 0.4.0, not repeated since,
+in fingerprints of short windows of recordings and sequences:
+
+| Data | Similarity from | Pairs found |
+|---|---:|---:|
+| sleep, phone motion | 0.28 to 0.32 | 95–97% |
+| heartbeats | 0.07 to 0.13 | 72% |
+| human DNA | 0.07 to 0.13 | 55% |
+| birdsong | 0.07 to 0.13 | 49% |
+
+**`vast` lists every pair, which gets dear.** Windows of 300 letters of the human genome at a similarity of 0.20, version
+0.5.0. The prototype keeps only about ten close relatives of each window, and is not part of the program.
+
+| Method, 600 thousand windows | Billions of cycles |
+|---|---:|
+| Every pair (calculated) | 2,500 |
+| `fastscan vast` | 842 |
+| FAISS 1.16.1 on the same bits, lightly tuned; 82% of the repeats with a relative linked | 281 |
+| Prototype with ten relatives; 85% linked | 30 |
+
 ## Sixteen million proteins
 
 `fastscan proteins` at 90% identity against the clustering commands of [DIAMOND](https://github.com/bbuchfink/diamond)
@@ -134,6 +158,100 @@ twice to recordings of wind and rain, at random times. Fingerprints span 0.56 s,
 `join` finds 99.3 to 99.9% of all similar pairs among such fingerprints of four recordings of the ground, against 99.4 to
 99.97% with even gaps. For known repeating earthquakes at Parkfield, recorded at two stations, 94% of the pairs reach
 0.65 at both, against 49%. That was measured with a prototype of the same pattern.
+
+## Sorting a recording into its parts
+
+Can a recording sort itself? It is cut into short windows, each becomes a fingerprint, every window is compared with every
+other, and the alike are grouped. No labels are used except for scoring. **fastscan has no command for this.** These are
+scripts around its fingerprints, with an exact comparison of all pairs instead of its search, which misses pairs at such
+low limits (see [Loose similarity](#loose-similarity)). Measured from 23 to 26 December 2026.
+
+Agreement with the true parts is adjusted mutual information: 0 is chance, 1 is perfect. *First* is one setup for each
+kind, frozen and scored once on recordings kept aside. *Best* is the best of 1,726 setups on other recordings, then
+scored on the same recordings, so for a second time. The leading tools ran with their defaults or a small choice of
+settings, and did not get that search. In brackets: 95% interval over recordings.
+
+| Data | Recordings | First | Best | Leading tool | Its score | Best minus leading tool |
+|---|---:|---:|---:|---|---:|---:|
+| Phone motion | 12 | 0.77 | 0.84 | CLaP | 0.69 | +0.15 (0.04 to 0.32) |
+| Birdsong, syllables | 6 | 0.72 | 0.82 | UMAP and HDBSCAN | 0.83 | −0.02 (−0.10 to 0.06) |
+| Two voices in turn | 3 | 0.81 | 0.82 | DiariZen | 0.82 | 0.00 (−0.08 to 0.07) |
+| Languages of code | 8 | 0.64 | 0.78 | Magika | 0.78 | −0.01 (−0.04 to 0.03) |
+| Meetings, who speaks | 7 | 0.71 | 0.71 | DiariZen | 0.75 | −0.05 (−0.09 to −0.02) |
+| Sounds that return, artificial mixes | 20 | 0.50 | 0.57 | CLAP vectors, grouped | 0.74 | −0.17 (−0.20 to −0.14) |
+| Python projects | 5 | 0.37 | 0.56 | Qwen3 vectors, grouped | 0.53 | +0.04 (0.01 to 0.06) |
+| Stages of sleep | 8 | 0.52 | 0.53 | YASA | 0.59 | −0.07 (−0.10 to −0.03) |
+| Bacterial DNA | 6 | 0.28 | 0.48 | ISEScan and two gene finders | 0.76 | −0.28 (−0.39 to −0.15) |
+| Two voices at once | 3 | 0.48 | 0.46 | DiariZen | 0.39 | +0.07 (0.00 to 0.17) |
+| Parts of songs | 30 | 0.41 | 0.41 | SongFormer | 0.55 | −0.15 (−0.25 to −0.04) |
+| Server logs | 12 | 0.36 | 0.37 | Drain and LogCluster | 0.41 | −0.04 (−0.08 to 0.00) |
+| Plays, who speaks | 8 | 0.15 | 0.28 | Qwen3 vectors, grouped | 0.23 | +0.05 (0.04 to 0.07) |
+| Aftershocks | 5 | 0.18 | 0.22 | CLaP | 0.13 | +0.09 (0.07 to 0.11) |
+| Heartbeats | 7 | 0.14 | 0.19 | none found | | |
+| Human DNA, repeats | 11 | 0.08 | 0.10 | Red | 0.22 | −0.12 (−0.15 to −0.10) |
+| Quiet against earthquakes | 6 | 0.02 | 0.08 | none compared | | |
+| Heart rhythm | 2 | 0.06 | 0.01 | CLaP | 0.14 | −0.13 (−0.14 to −0.13) |
+
+- It works where the same thing returns and looks the same each time. Phone motion is easier than it looks: equal or
+  shifted pieces already score 0.65.
+- **The fingerprints add no accuracy.** Without them, the same numbers score the same within 0.002 at the median.
+- The voices use a trained voice model to describe a window. For plays and aftershocks the true parts could not be
+  told from the first descriptions even with labels, so those scores say little.
+- Edges are poor: with the silence kept, those of birdsong are found worse than by chance (F1 0.16 against 0.27).
+- Live, on field recordings of streets and birds, joining windows by their nearest neighbours lost to simple running
+  averages on all three test sets.
+
+Cost with the first setup, on one development recording of each kind, in millions of cycles and instructions per window,
+from the recording to the groups. The low cost comes from the short pipeline: making a fingerprint of 256 numbers takes
+0.15 million cycles, and comparing two takes 14 cycles.
+
+| Data | Tool | fastscan, cycles | Tool, cycles | fastscan, instructions | Tool, instructions |
+|---|---|---:|---:|---:|---:|
+| Phone motion | CLaP | 0.31 | 1,040 | 0.71 | 4,980 |
+| Sounds that return | CLAP vectors | 0.99 | 289 | 3.0 | 925 |
+| Languages of code | Magika | 7.6 | 124 | 20.8 | 591 |
+| Bacterial DNA | ISEScan and two gene finders | 0.48 | 6.3 | 1.3 | 21 |
+| Stages of sleep | YASA | 0.78 | 3.3 | 1.9 | 8.0 |
+| Server logs | Drain and LogCluster | 0.23 | 0.61 | 1.1 | 2.1 |
+| Birdsong | UMAP and HDBSCAN | 0.44 | 0.62 | 0.91 | 1.6 |
+| Human DNA | Red | 0.19 | 0.13 | 0.59 | 0.42 |
+
+### Naming groups in months of ocean sound
+
+A person cannot label months of sound, but can name one typical moment of each large group. Does that beat naming other
+moments? 100 names each, given by the published lists of whales, ships, fish and explosions, on 10-second windows of the
+[SanctSound](https://sanctsound.ioos.us/) recorder MB01 in Monterey Bay. Scored once a year, F1 averaged over the listed
+sounds: four in 2019, three in 2020. The two years cannot be compared with each other.
+
+| 100 names on | 2019, 40 days | 2020, 109 days |
+|---|---:|---:|
+| Groups, hand-made description | 0.235 | 0.287 |
+| Groups, network trained on animal sounds | | 0.233 |
+| Groups, 70 names on the first and 30 on the second | | 0.301 |
+| k-means groups, hand-made description | 0.165 | 0.258 |
+| Loud moments, best variant | 0.174 | 0.223 |
+| Random moments, best variant | 0.163 | 0.227 |
+
+- **It missed the bar set beforehand in both years**: 10 points above random moments in 2019, and above the best other way
+  in 2020. Blue whales score about 0.5 and ships
+  0.3 to 0.4; explosions and fish stay near 0.
+- Finding relatives for all 3.94 million windows of both years took 20 s, 0.64 trillion cycles and 1.34 trillion
+  instructions with the prototype above. A sample of 300 thousand windows still held 53 of 56 groups that returned in both
+  years without matching a list, so the size was not needed. None of the 56 was shown to be a new sound.
+
+### More data around the same DNA
+
+Here size did help. The same 30 stretches of the human genome, with 100 names, while more of the genome is sorted along
+with them; settings frozen, scored once:
+
+| Windows in all | Repeats named right | Named wrong | Billions of cycles for the links |
+|---:|---:|---:|---:|
+| 20 thousand | 12.2% | 0.1% | 1.1 |
+| 200 thousand | 15.6% | 0.2% | 10 |
+| 2 million | 19.2% | 0.1% | 107 |
+| 6 million | 20.5% | 0.1% | 383 |
+
+The gain is 8.3 points (95% interval 6.2 to 10.7). Four in five repeats stay without a name.
 
 ## Comparisons of methods
 
