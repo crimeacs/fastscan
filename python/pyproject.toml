@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "fastscan"
-version = "0.5.0"
+version = "0.6.0"
 description = "Finds all similar pairs among millions of items: repeated code, near-duplicate records, molecules and recordings"
 readme = "README.md"
 license = { text = "Apache-2.0" }

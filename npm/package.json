@@ -1,6 +1,6 @@
 {
   "name": "fastscan-clones",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Finds repeated code in a repository, also with other names and changed lines (runs the fastscan program)",
   "license": "Apache-2.0",
   "repository": {
