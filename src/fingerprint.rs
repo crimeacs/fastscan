@@ -4,6 +4,7 @@
 //! Here the transform runs once and each spectrogram column is resized once.
 
 use crate::par;
+use crate::starts::Starts;
 
 #[derive(Clone, Copy)]
 pub struct Params {
@@ -13,7 +14,8 @@ pub struct Params {
     pub window: f64,
     pub lag: f64,
     pub length: usize,
-    pub step: usize,
+    /// Where pieces start, in frames of `lag` seconds.
+    pub starts: Starts,
     pub keep: usize,
     pub rows: usize,
     pub threads: usize,
@@ -141,13 +143,13 @@ pub fn fingerprints(x: &[f32], p: &Params) -> Vec<u8> {
     if frames < p.length {
         return Vec::new();
     }
-    let count = (frames - p.length) / p.step + 1;
+    let count = p.starts.count(frames, p.length);
     let size = p.rows * p.length;
     let mut images = vec![0f32; count * size];
     par::rows(&mut images, size, p.threads, |first, rows| {
         let mut scratch = vec![0f32; size];
         for (r, image) in rows.chunks_exact_mut(size).enumerate() {
-            let start = (first + r) * p.step;
+            let start = p.starts.at(first + r);
             for col in 0..p.length {
                 let band = &bands[(start + col) * p.rows..(start + col + 1) * p.rows];
                 for row in 0..p.rows {

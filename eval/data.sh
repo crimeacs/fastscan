@@ -11,7 +11,7 @@ cp target/release/fastscan target/release/examples/bench sac/
 # station.channel, lowest and highest frequency, file
 while read -r name low high file; do
   [ -s "sac/$name" ] || curl -sfL "https://raw.githubusercontent.com/stanford-futuredata/FAST/$commit/data/waveforms${name%.*}/Deci5.Pick.19991015130000.CI.$name.sac$file" -o "sac/$name"
-  sac/fastscan fingerprint "sac/$name" "$name.fp" 20 "$low" "$high" 6 0.2 32 5 200 32 8
+  sac/fastscan fingerprint "sac/$name" "$name.fp" 20 "$low" "$high" 6 0.2 32 5 200 32 8 --even
 done <<'LIST'
 CDY.EHZ 0 10
 CPM.EHZ 1 10 .hp1

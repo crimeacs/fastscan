@@ -117,6 +117,24 @@ with each other, down to about 80%. A fragment does not join its whole protein. 
 ordinary letters, and regions of low complexity are not masked. Identity below 90% is refused, as the search was not
 measured there.
 
+## Recordings cut at uneven gaps
+
+Share of planted pairs with a similarity of 0.65 or more somewhere, with fingerprints every 5 frames and at uneven gaps
+of 5.2 on average. 220 clips of [ESC-50](https://github.com/karolpiczak/ESC-50), cut to one length, were each added
+twice to recordings of wind and rain, at random times. Fingerprints span 0.56 s, and a frame is 16 ms.
+
+| Length of the sound | Even, 12 dB | Uneven, 12 dB | Even, 3 dB | Uneven, 3 dB |
+|---|---:|---:|---:|---:|
+| 0.15 s | 10% | 34% | 3% | 8% |
+| 0.3 s | 16% | 45% | 8% | 18% |
+| 0.6 s | 17% | 51% | 11% | 24% |
+| 1.2 s | 21% | 65% | 11% | 33% |
+| 2.4 s | 25% | 73% | 17% | 44% |
+
+`join` finds 99.3 to 99.9% of all similar pairs among such fingerprints of four recordings of the ground, against 99.4 to
+99.97% with even gaps. For known repeating earthquakes at Parkfield, recorded at two stations, 94% of the pairs reach
+0.65 at both, against 49%. That was measured with a prototype of the same pattern.
+
 ## Comparisons of methods
 
 These are from the time of version 0.2.0, and were not repeated since. They compare **methods**: apart from FAISS, FAST

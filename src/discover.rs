@@ -5,6 +5,7 @@
 //! into discrete repeating event families, and align-and-stack noisy occurrences into clean
 //! consensus templates in real time.
 
+use crate::starts::Starts;
 use crate::{join, par};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -247,8 +248,10 @@ pub struct Lens {
     pub window: f64,
     /// STFT hop in seconds.
     pub lag: f64,
-    /// Frames stepped between consecutive 32-frame fingerprints.
+    /// Frames from one 32-frame fingerprint to the next, on average.
     pub step: usize,
+    /// Starts exactly every `step` frames. Otherwise the gaps are uneven, and copies line up better.
+    pub even: bool,
     /// Active top-K wavelet bits out of 2,048 (typically 200).
     pub keep: usize,
     /// Minimum Jaccard similarity in `[0.25, 0.95]`.
@@ -263,9 +266,34 @@ impl Lens {
         self.window + 31.0 * self.lag
     }
 
-    /// Time step between consecutive fingerprints, in seconds.
-    pub fn dt_sec(&self) -> f64 {
-        self.lag * self.step as f64
+    /// The frames at which fingerprints start.
+    pub fn starts(&self) -> Starts {
+        if self.even { Starts::even(self.step) } else { Starts::uneven(self.step) }
+    }
+
+    /// The start of a fingerprint, in seconds.
+    fn sec(&self, row: u32) -> f64 {
+        self.starts().at(row as usize) as f64 * self.lag
+    }
+
+    /// Whole steps that cover a part of a patch, at least two, in frames.
+    fn frames(&self, part: f64) -> usize {
+        ((self.patch_sec() * part) / (self.lag * self.step as f64)).ceil().max(2.0) as usize * self.step
+    }
+
+    /// The fingerprints that start at most `frames` frames from a given one.
+    fn around(&self, row: usize, frames: usize, rows: usize) -> std::ops::Range<usize> {
+        let starts = self.starts();
+        let at = starts.at(row);
+        starts.before(at.saturating_sub(frames))..starts.before(at + frames + 1).min(rows)
+    }
+
+    /// Similar pairs of fingerprints that hardly overlap in time.
+    fn join(&self, rows: &[u8], threads: usize) -> Vec<(u32, u32, u32)> {
+        let (starts, near) = (self.starts(), self.frames(0.85));
+        let mut pairs = join::join(rows, self.least_bits(), starts.numbers(near) as u32, threads);
+        pairs.retain(|&(i, j, _)| starts.at(j as usize) - starts.at(i as usize) >= near);
+        pairs
     }
 
     /// Required shared set bits for `self.similarity` and `self.keep`.
@@ -302,6 +330,7 @@ pub fn default_lenses(rate: f64, duration_sec: f64) -> Vec<Lens> {
             window,
             lag,
             step: 5,
+            even: false,
             keep: 200,
             similarity: 0.42,
             filter_glitches: true,
@@ -413,7 +442,7 @@ struct FpCache {
     key_lag_us: u64,
     key_fmin_mhz: u64,
     key_fmax_mhz: u64,
-    step: usize,
+    starts: Starts,
     keep: usize,
     fp: Vec<u8>,
     flat_row: Vec<bool>,
@@ -553,7 +582,7 @@ impl Engine {
                     && c.key_lag_us == key_lag_us
                     && c.key_fmin_mhz == key_fmin_mhz
                     && c.key_fmax_mhz == key_fmax_mhz
-                    && c.step == lens.step
+                    && c.starts == lens.starts()
                     && c.keep == lens.keep
             })
             .cloned()
@@ -599,7 +628,7 @@ impl Engine {
             self.signal.rate,
             lens.min_freq,
             lens.max_freq,
-            lens.step,
+            lens.starts(),
             lens.keep,
             self.threads,
         );
@@ -613,7 +642,7 @@ impl Engine {
             key_lag_us,
             key_fmin_mhz,
             key_fmax_mhz,
-            step: lens.step,
+            starts: lens.starts(),
             keep: lens.keep,
             fp,
             flat_row,
@@ -638,11 +667,11 @@ impl Engine {
         let (fp_bundle, mut cache_hit, _, _) = self.get_or_build_fp(&lens);
 
         let full_rows = fp_bundle.fp.len() / 256;
-        let dt_sec = lens.dt_sec();
+        let dt_sec = lens.lag * lens.step as f64;
         let dur = self.signal.duration_sec();
         let active_sec = max_time_sec.unwrap_or(dur).clamp(dt_sec * 16.0, dur);
         let active_rows = if max_time_sec.is_some() && active_sec < dur - dt_sec {
-            ((active_sec / dt_sec).round() as usize).clamp(2, full_rows)
+            lens.starts().before((active_sec / lens.lag).round() as usize).min(full_rows)
         } else {
             full_rows
         };
@@ -683,14 +712,8 @@ impl Engine {
             cache_hit = "join";
             hit
         } else {
-            let near = ((lens.patch_sec() * 0.85) / dt_sec).ceil().max(2.0) as u32;
             let t_join = Instant::now();
-            let raw_list = join::join(
-                &fp_bundle.fp[..active_rows * 256],
-                least,
-                near,
-                self.threads,
-            );
+            let raw_list = lens.join(&fp_bundle.fp[..active_rows * 256], self.threads);
             let join_ms = t_join.elapsed().as_secs_f64() * 1e3;
             let raw_pairs = raw_list.len();
 
@@ -738,9 +761,9 @@ impl Engine {
             .map(|(idx, g)| LiveGroupSummary {
                 id: idx + 1,
                 count: g.frames.len(),
-                medoid_sec: g.medoid_frame as f64 * dt_sec,
-                first_sec: g.frames[0] as f64 * dt_sec,
-                last_sec: *g.frames.last().unwrap() as f64 * dt_sec,
+                medoid_sec: lens.sec(g.medoid_frame),
+                first_sec: lens.sec(g.frames[0]),
+                last_sec: lens.sec(*g.frames.last().unwrap()),
                 max_jaccard: g.max_shared as f64
                     / (2 * lens.keep as u32 - g.max_shared).max(1) as f64,
             })
@@ -753,11 +776,11 @@ impl Engine {
             let tol = (lens.patch_sec() * 2.2).max(2.0);
             let mut best_match: Option<(usize, f64)> = None;
             for (idx, g) in jc.groups.iter().take(20).enumerate() {
-                let d_med = (g.medoid_frame as f64 * dt_sec - anchor).abs();
+                let d_med = (lens.sec(g.medoid_frame) - anchor).abs();
                 let d_any = g
                     .frames
                     .iter()
-                    .map(|&f| (f as f64 * dt_sec - anchor).abs())
+                    .map(|&f| (lens.sec(f) - anchor).abs())
                     .fold(d_med, f64::min);
                 if d_any <= tol && best_match.is_none_or(|(_, bd)| d_any < bd) {
                     best_match = Some((idx, d_any));
@@ -819,11 +842,8 @@ impl Engine {
         }
 
         // 3. Fast all-pairs binary similarity join
-        let dt_sec = lens.dt_sec();
-        let near = ((lens.patch_sec() * 0.85) / dt_sec).ceil().max(2.0) as u32;
-        let least = lens.least_bits();
         let t_join = Instant::now();
-        let raw_list = join::join(&fp_bundle.fp, least, near, self.threads);
+        let raw_list = lens.join(&fp_bundle.fp, self.threads);
         let join_ms = t_join.elapsed().as_secs_f64() * 1e3;
         let raw_pairs = raw_list.len();
 
@@ -1172,7 +1192,7 @@ fn slice_fingerprints(
     rate: f64,
     min_freq: f64,
     max_freq: f64,
-    step: usize,
+    starts: Starts,
     keep: usize,
     threads: usize,
 ) -> (Vec<u8>, Vec<bool>) {
@@ -1225,7 +1245,7 @@ fn slice_fingerprints(
     });
 
     // Pass 1: Compute 2-D Haar ONLY on <= 8,192 strided sample patches (~32 MB max) to estimate MAD background
-    let count = (spec.frames - length) / step + 1;
+    let count = starts.count(spec.frames, length);
     let img_size = rows * length; // 1,024
     let stride = (count / 8_192).max(1);
     let sampled: Vec<usize> = (0..count).step_by(stride).collect();
@@ -1236,7 +1256,7 @@ fn slice_fingerprints(
         let mut scratch = [0f32; 1024];
         for (r, dst) in out_imgs.chunks_exact_mut(img_size).enumerate() {
             let row_idx = sampled[first + r];
-            haar_patch(&bands, row_idx * step, &mut img, &mut scratch);
+            haar_patch(&bands, starts.at(row_idx), &mut img, &mut scratch);
             dst.copy_from_slice(&img);
         }
     });
@@ -1281,7 +1301,7 @@ fn slice_fingerprints(
         let mut order = [0u64; 1024];
         let cut = 1024 - keep.min(1024);
         for (r, row) in rows_out.chunks_exact_mut(256).enumerate() {
-            haar_patch(&bands, (first + r) * step, &mut img, &mut scratch);
+            haar_patch(&bands, starts.at(first + r), &mut img, &mut scratch);
             for c in 0..1024 {
                 let diff = img[c] - stats[c].0;
                 let mad = stats[c].1;
@@ -1314,7 +1334,7 @@ fn slice_fingerprints(
 
     let flat_row: Vec<bool> = (0..count)
         .map(|r| {
-            let start = r * step;
+            let start = starts.at(r);
             let flat_frames = spec.flat_frame[start..start + length]
                 .iter()
                 .filter(|&&f| f > 0.25)
@@ -1488,7 +1508,6 @@ fn cluster_groups_fast(
     if pairs.is_empty() {
         return (Vec::new(), timeline_bins, 0);
     }
-    let dt_sec = lens.dt_sec();
     let mut best_s = vec![0u32; n];
     let mut deg = vec![0u32; n];
     for &(i, j, s) in pairs {
@@ -1506,7 +1525,7 @@ fn cluster_groups_fast(
         deg[ju] += 1;
     }
 
-    let radius = ((lens.patch_sec() * 0.65) / dt_sec).ceil().max(2.0) as usize;
+    let radius = lens.frames(0.65);
     let key = |idx: usize| (best_s[idx], deg[idx], std::cmp::Reverse(idx));
     let mut owner = vec![u32::MAX; n];
     let mut events: Vec<u32> = Vec::new();
@@ -1514,8 +1533,7 @@ fn cluster_groups_fast(
         if best_s[i] == 0 {
             continue;
         }
-        let (lo, hi) = (i.saturating_sub(radius), (i + radius + 1).min(n));
-        if (lo..hi).all(|k| k == i || key(i) > key(k)) {
+        if lens.around(i, radius, n).all(|k| k == i || key(i) > key(k)) {
             owner[i] = events.len() as u32;
             events.push(i as u32);
         }
@@ -1526,8 +1544,7 @@ fn cluster_groups_fast(
         }
         let mut cur = i;
         loop {
-            let (lo, hi) = (cur.saturating_sub(radius), (cur + radius + 1).min(n));
-            let next = (lo..hi).max_by_key(|&k| key(k)).unwrap();
+            let next = lens.around(cur, radius, n).max_by_key(|&k| key(k)).unwrap();
             if owner[next] != u32::MAX {
                 owner[i] = owner[next];
                 break;
@@ -1599,7 +1616,7 @@ fn cluster_groups_fast(
     for g in &groups {
         total_events += g.frames.len();
         for &f in &g.frames {
-            let t = f as f64 * dt_sec;
+            let t = lens.sec(f);
             let bin = ((t / dur) * 120.0).floor().clamp(0.0, 119.0) as usize;
             timeline_bins[bin] += 1;
         }
@@ -1614,7 +1631,6 @@ fn stack_single_group(
     id: usize,
     g: &ClusteredGroup,
 ) -> Option<LiveSelectedGroup> {
-    let dt_sec = lens.dt_sec();
     let patch_samp =
         ((lens.patch_sec() * 1.15 * signal.rate).round() as usize).clamp(48, signal.samples.len());
     let pre_samp = (patch_samp / 3).max(16);
@@ -1622,7 +1638,7 @@ fn stack_single_group(
     let max_shift = ((lens.patch_sec() * 0.22 * signal.rate).round() as isize).max(4);
 
     let extract_snippet = |frame_idx: u32| -> Option<(Vec<f32>, f64)> {
-        let center_samp = ((frame_idx as f64 * dt_sec) * signal.rate).round() as usize;
+        let center_samp = (lens.sec(frame_idx) * signal.rate).round() as usize;
         let win_start = center_samp.saturating_sub(patch_samp / 6);
         if win_start + patch_samp >= signal.samples.len() {
             return None;
@@ -1688,7 +1704,7 @@ fn stack_single_group(
         if step_i == 1 {
             single_audio = aligned.clone();
         }
-        candidates.push((xc, orig_idx + 1, frame as f64 * dt_sec, aligned));
+        candidates.push((xc, orig_idx + 1, lens.sec(frame), aligned));
         used += 1;
     }
     if used == 0 {
@@ -1748,13 +1764,13 @@ fn stack_single_group(
         .into_iter()
         .map(|v| v / scale)
         .collect();
-    let timestamps: Vec<f64> = g.frames.iter().map(|&f| f as f64 * dt_sec).collect();
+    let timestamps: Vec<f64> = g.frames.iter().map(|&f| lens.sec(f)).collect();
     let max_jaccard = g.max_shared as f64 / (2 * lens.keep as u32 - g.max_shared).max(1) as f64;
 
     Some(LiveSelectedGroup {
         id,
         count: g.frames.len(),
-        medoid_sec: g.medoid_frame as f64 * dt_sec,
+        medoid_sec: lens.sec(g.medoid_frame),
         first_sec: timestamps[0],
         last_sec: *timestamps.last().unwrap(),
         max_jaccard,
@@ -1787,7 +1803,6 @@ fn cluster_and_stack(
         return (Vec::new(), Vec::new(), timeline_bins, 0, 0);
     }
 
-    let dt_sec = lens.dt_sec();
     let mut best_s = vec![0u32; n];
     let mut deg = vec![0u32; n];
     for &(i, j, s) in pairs {
@@ -1803,7 +1818,7 @@ fn cluster_and_stack(
     }
 
     // 1. Non-maximum suppression along time to collapse sliding-window ridges into discrete event peaks
-    let radius = ((lens.patch_sec() * 0.65) / dt_sec).ceil().max(2.0) as usize;
+    let radius = lens.frames(0.65);
     let key = |idx: usize| (best_s[idx], deg[idx], std::cmp::Reverse(idx));
     let mut owner = vec![u32::MAX; n];
     let mut events: Vec<u32> = Vec::new();
@@ -1811,8 +1826,7 @@ fn cluster_and_stack(
         if best_s[i] == 0 {
             continue;
         }
-        let (lo, hi) = (i.saturating_sub(radius), (i + radius + 1).min(n));
-        if (lo..hi).all(|k| k == i || key(i) > key(k)) {
+        if lens.around(i, radius, n).all(|k| k == i || key(i) > key(k)) {
             owner[i] = events.len() as u32;
             events.push(i as u32);
         }
@@ -1823,8 +1837,7 @@ fn cluster_and_stack(
         }
         let mut cur = i;
         loop {
-            let (lo, hi) = (cur.saturating_sub(radius), (cur + radius + 1).min(n));
-            let next = (lo..hi).max_by_key(|&k| key(k)).unwrap();
+            let next = lens.around(cur, radius, n).max_by_key(|&k| key(k)).unwrap();
             if owner[next] != u32::MAX {
                 owner[i] = owner[next];
                 break;
@@ -1898,7 +1911,7 @@ fn cluster_and_stack(
         total_events += rf.member_evs.len();
         for &ev in &rf.member_evs {
             event_family[ev] = fid + 1;
-            let t = events[ev] as f64 * dt_sec;
+            let t = lens.sec(events[ev]);
             let bin = ((t / dur) * 120.0).floor().clamp(0.0, 119.0) as usize;
             timeline_bins[bin] += 1;
         }
@@ -1923,8 +1936,8 @@ fn cluster_and_stack(
             };
             let jac = s as f32 / (2 * lens.keep as u32 - s).max(1) as f32;
             all_rec.push(RecurrencePoint {
-                t1: events[a as usize] as f64 * dt_sec,
-                t2: events[b as usize] as f64 * dt_sec,
+                t1: lens.sec(events[a as usize]),
+                t2: lens.sec(events[b as usize]),
                 jaccard: jac,
                 family_id: fam_id,
             });
@@ -1941,7 +1954,7 @@ fn cluster_and_stack(
     let max_shift = ((lens.patch_sec() * 0.22 * signal.rate).round() as isize).max(4);
 
     let extract_snippet = |frame_idx: u32| -> Option<(Vec<f32>, f64)> {
-        let center_samp = ((frame_idx as f64 * dt_sec) * signal.rate).round() as usize;
+        let center_samp = (lens.sec(frame_idx) * signal.rate).round() as usize;
         let win_start = center_samp.saturating_sub(patch_samp / 6);
         if win_start + patch_samp >= signal.samples.len() {
             return None;
@@ -1973,7 +1986,7 @@ fn cluster_and_stack(
         let timestamps: Vec<f64> = rf
             .member_evs
             .iter()
-            .map(|&e| events[e] as f64 * dt_sec)
+            .map(|&e| lens.sec(events[e]))
             .collect();
         let medoid_frame = events[rf.medoid_ev];
         let max_jaccard =
@@ -2072,7 +2085,7 @@ fn cluster_and_stack(
         families.push(MotifFamily {
             id: idx + 1,
             count: rf.member_evs.len(),
-            medoid_sec: medoid_frame as f64 * dt_sec,
+            medoid_sec: lens.sec(medoid_frame),
             first_sec: timestamps[0],
             last_sec: *timestamps.last().unwrap(),
             max_jaccard,
@@ -2254,10 +2267,20 @@ mod tests {
             window: 0.064,
             lag: 0.016,
             step: 3,
+            even: false,
             keep: 200,
             similarity: 0.38,
             filter_glitches: true,
         };
+        // Rows at uneven gaps must still be put at the right times.
+        for even in [true, false] {
+            let lens = Lens { even, ..lens.clone() };
+            let rep = engine.scan(lens.clone());
+            let near = |sec: f64| times.iter().any(|&t| sec > t - lens.patch_sec() && sec < t + 0.35);
+            assert!(rep.families[0].count >= 5 && rep.families[0].timestamps.iter().all(|&sec| near(sec)), "{:?}", rep.families[0].timestamps);
+            let live = engine.scan_live(lens.clone(), Some(40.0), None);
+            assert!(live.groups[0].count >= 3 && live.groups[0].last_sec < 40.0);
+        }
         let rep = engine.scan(lens);
         assert!(
             !rep.families.is_empty(),

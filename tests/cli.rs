@@ -251,3 +251,28 @@ fn survives_a_closed_pipe() {
     // SIGPIPE, without the message of a panic.
     assert_eq!((output.status.signal(), output.stderr.len()), (Some(13), 0));
 }
+
+#[test]
+fn fingerprint_lists_uneven_starts() {
+    let folder = Folder::new("fingerprint");
+    // SAC: a header of 632 bytes, in which word 76 is the version and word 79 the number of samples.
+    let count = 6000u32;
+    let mut sac = vec![0u8; 632];
+    sac[304..308].copy_from_slice(&6u32.to_le_bytes());
+    sac[316..320].copy_from_slice(&count.to_le_bytes());
+    sac.extend((0..count).flat_map(|i| ((i * i % 997) as f32).to_le_bytes()));
+    folder.write("in.sac", sac);
+    let run = |more: &[&str]| folder.run(&[&"fingerprint in.sac out.fp 20 0 10 6 0.2 32 5 200 32 2".split(' ').collect::<Vec<_>>(), more].concat(), "");
+    let rows = || std::fs::metadata(folder.0.join("out.fp")).unwrap().len() as usize / 256;
+
+    let (code, _, error) = run(&[]);
+    assert_eq!(code, 0, "{error}");
+    let starts = folder.read("out.fp.starts");
+    assert_eq!(starts.lines().count(), rows());
+    assert_eq!(starts.lines().take(8).collect::<Vec<_>>(), ["0.000", "0.200", "0.600", "1.600", "2.400", "3.600", "6.200", "6.400"]);
+
+    // 1,471 frames, so 1,440 places for 32 of them.
+    assert_eq!(run(&["--even"]).0, 0);
+    assert_eq!(rows(), 288);
+    assert!(!folder.0.join("out.fp.starts").exists(), "the list of the earlier run was left");
+}
