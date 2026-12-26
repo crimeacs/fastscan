@@ -263,6 +263,7 @@ fn handle_client_keepalive(mut stream: TcpStream, state: &StudioState) -> std::i
                     window,
                     lag,
                     step: base.step,
+                    even: base.even,
                     keep: base.keep,
                     similarity: param_f64(&params, "similarity", base.similarity),
                     filter_glitches: param_usize(&params, "glitches", 1) != 0,

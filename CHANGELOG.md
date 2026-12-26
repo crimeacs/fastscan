@@ -1,5 +1,20 @@
 # Changes
 
+## Unreleased
+
+### Changed
+
+- `fastscan discover`, `studio` and `fingerprint` cut recordings at uneven gaps instead of at equal ones, so that two
+  copies of a signal line up whatever the time between them. The number of fingerprints is about the same. For repeating
+  earthquakes at two stations, 94% of the known pairs reach a similarity of 0.65, from 49%, and for sounds planted in
+  wind and rain 34 to 73%, from 10 to 25% (`docs/benchmarks.md`).
+- `fastscan fingerprint` also writes `OUT.fp.starts`, with the start of each fingerprint in seconds. Programs that
+  multiply the number of a fingerprint by the step must read it, or ask for equal gaps with `--even`, which gives the
+  same bytes as before.
+- `fastscan mars` keeps equal gaps, as its results are in the paper.
+- In the library, `fingerprint::Params` has `starts` instead of `step`, and `discover::Lens` has the new field `even`
+  and no longer `dt_sec`. The module `starts` has the pattern.
+
 ## 0.5.0 (2026-12-25)
 
 ### Added

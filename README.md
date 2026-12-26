@@ -164,6 +164,9 @@ fastscan fingerprint Deci5.Pick.19991015130000.CI.CDY.EHZ.sac cdy.fp 20 0 10 6 0
 fastscan pairs cdy.fp cdy-pairs 115 5
 ```
 
+Fingerprints start at uneven gaps, 5 frames on average here, so that two copies of a signal line up whatever the time
+between them. `cdy.fp.starts` has the start of each one, in seconds. Add `--even` for exactly every 5 frames.
+
 `pairs` is for fingerprints in time order, and writes the format of [FAST](https://github.com/stanford-futuredata/FAST).
 For fingerprints in any order, such as those of molecules in a [chemfp FPS file](https://chemfp.com/fps_format/), use
 `alike`, with the Tanimoto similarity from which pairs count:

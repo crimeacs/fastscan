@@ -13,6 +13,7 @@ use fastscan::pmdm;
 use fastscan::proteins;
 use fastscan::quant;
 use fastscan::search;
+use fastscan::starts::Starts;
 use fastscan::studio;
 use fastscan::vast;
 
@@ -53,7 +54,10 @@ For fingerprints in files:
   fastscan vast IN.fp OUT.tsv SIMILARITY [THREADS] [SCRATCH_DIR]
                                          like alike, for billions of rows of 256 bytes in a file
   fastscan pairs IN.fp OUT_PREFIX LEAST NEAR [THREADS]
-  fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS
+  fastscan fingerprint IN.sac OUT.fp RATE MINF MAXF WINDOW LAG LENGTH STEP KEEP ROWS THREADS [--even]
+                                         starts are at uneven gaps of STEP frames on average, so that
+                                         copies line up; OUT.fp.starts lists them in seconds.
+                                         --even: exactly every STEP frames, without that list
   fastscan search IN.fp OUT_PREFIX BITS TABLES HASHES VOTES NEAR SEED THREADS [LEAST]";
 
 /// Where the InSight recordings are kept between runs.
@@ -132,6 +136,11 @@ fn main() {
         args.retain(|arg| arg != "--early-stop");
     }
     let early = args.len() < before;
+    let before = args.len();
+    if args.get(1).is_some_and(|command| command == "fingerprint") {
+        args.retain(|arg| arg != "--even");
+    }
+    let even = args.len() < before;
     let real = |i: usize| cli::number::<f64>(&args[i], &format!("argument {}", i - 1));
     let whole = |i: usize| cli::number::<usize>(&args[i], &format!("argument {}", i - 1));
     // The number of threads, which may be left out.
@@ -160,18 +169,25 @@ fn main() {
                 window: real(7),
                 lag: real(8),
                 length: whole(9),
-                step: whole(10),
+                starts: if even { Starts::even(whole(10)) } else { Starts::uneven(whole(10)) },
                 keep: whole(11),
                 rows: whole(12),
                 threads: whole(13),
             };
             let out = fingerprint::fingerprints(&x, &p);
             std::fs::write(&args[3], &out).or_fail(format_args!("cannot write {}", args[3]));
-            println!(
-                "fingerprints={} secs={:.3}",
-                out.len() * 4 / (p.rows * p.length),
-                start.elapsed().as_secs_f64()
-            );
+            let pieces = out.len() * 4 / (p.rows * p.length);
+            let list = format!("{}.starts", args[3]);
+            if even {
+                // One from an earlier run would not belong to these fingerprints.
+                let _ = std::fs::remove_file(&list);
+            } else {
+                // The spectrogram moves by a whole number of samples.
+                let hop = ((p.rate * p.window) as usize - (p.rate * (p.window - p.lag)) as usize) as f64 / p.rate;
+                let lines: String = (0..pieces).map(|piece| format!("{:.3}\n", p.starts.at(piece) as f64 * hop)).collect();
+                std::fs::write(&list, lines).or_fail(format_args!("cannot write {list}"));
+            }
+            println!("fingerprints={pieces} secs={:.3}", start.elapsed().as_secs_f64());
         }
         (Some("pairs"), 6 | 7) => {
             let data = cli::read(&args[2]);

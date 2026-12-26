@@ -42,5 +42,6 @@ pub mod quant;
 pub mod search;
 pub mod seeds;
 pub mod simd;
+pub mod starts;
 pub mod studio;
 pub mod vast;
