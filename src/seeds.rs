@@ -229,7 +229,31 @@ pub struct Rule<L> {
 /// Pairs of bucket mates in these `tables` that `rule` lets through, joining 3 lanes instead of 5
 /// for low-Jaccard unordered searches (`least < 0.48`) where 5-lane collision rates fall as `T^5`.
 pub fn seeds_3lane(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
-    seeds_inner(ranks, folds, tables, rule, true, threads)
+    seeds_counted::<true>(ranks, folds, tables, rule, Vec::new(), threads).0
+}
+
+/// What a search did, to judge what the rest of it will cost.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Effort {
+    pub tables: u64,
+    /// Rows entered into the tables.
+    pub entries: u64,
+    /// Pairs of bucket mates.
+    pub mates: u64,
+    /// Those of which the first halves of the folds are close.
+    pub close: u64,
+    /// Those that became seeds. A pair counts once in every table where it does.
+    pub seeds: u64,
+}
+
+impl Effort {
+    pub fn add(&mut self, other: Effort) {
+        self.tables += other.tables;
+        self.entries += other.entries;
+        self.mates += other.mates;
+        self.close += other.close;
+        self.seeds += other.seeds;
+    }
 }
 
 /// Pairs `i < j`, in groups of `span` rows `i`, and where each group ends. A pair is one number: `j`
@@ -362,11 +386,12 @@ struct Work {
     /// Pairs found but not yet stored are the first `found` (capped at `MANY = 256K` = `2 MB`/thread).
     pairs: Vec<[u32; 2]>,
     found: usize,
+    effort: Effort,
 }
 
 /// Pairs of bucket mates in these `tables` that `rule` lets through.
 pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
-    seeds_inner(ranks, folds, tables, rule, false, threads)
+    seeds_counted::<false>(ranks, folds, tables, rule, Vec::new(), threads).0
 }
 
 pub(crate) fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: usize) -> Seeds {
@@ -412,13 +437,25 @@ pub(crate) fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: us
     Seeds { pairs, ends }
 }
 
-fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, three_lanes: bool, threads: usize) -> Vec<Seeds> {
+/// [`seeds`] or [`seeds_3lane`], merged with the seeds of tables that were read before, and what these `tables` took.
+/// `THREE` is known to the compiler, because the choice of lanes is made in the inner loop.
+pub fn seeds_counted<const THREE: bool>(
+    ranks: &Ranks,
+    folds: &[Fold],
+    tables: Range<usize>,
+    rule: Rule<impl Limits>,
+    before: Vec<Seeds>,
+    threads: usize,
+) -> (Vec<Seeds>, Effort) {
+    let mut effort = Effort::default();
     if tables.is_empty() || folds.is_empty() || ranks.0.is_empty() {
-        return Vec::new();
+        return (before, effort);
     }
+    // A few tables are shared out one by one, so that threads do not wait.
+    let few = if tables.len() <= 2 * FEW { 1 } else { FEW };
     let num_spans = folds.len().div_ceil(rule.span);
     let compact_threshold = folds.len().saturating_mul(4).max(1 << 20);
-    let mut pending: Vec<Seeds> = Vec::new();
+    let mut pending = before;
     let mut wave_start = tables.start;
 
     while wave_start < tables.end {
@@ -436,11 +473,15 @@ fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<i
             mates: Vec::new(),
             pairs: Vec::new(),
             found: 0,
+            effort: Effort::default(),
         };
-        let wave_batches: Vec<Seeds> = par::jobs(sub.len().div_ceil(FEW), threads, state, |work, job| {
+        let wave_batches = par::jobs(sub.len().div_ceil(few), threads, state, |work, job| {
             let mut out = Vec::new();
-            for table in sub.clone().skip(job * FEW).take(FEW) {
-                work.buckets(ranks, table, rule.bucket, three_lanes);
+            work.effort = Effort::default();
+            for table in sub.clone().skip(job * few).take(few) {
+                work.buckets::<THREE>(ranks, table, rule.bucket);
+                work.effort.tables += 1;
+                work.effort.entries += work.entries.len() as u64;
                 let mut first = 0;
                 for bucket in 0..work.ends.len() {
                     let end = work.ends[bucket] as usize;
@@ -449,13 +490,12 @@ fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<i
                 }
             }
             work.store(rule.span, folds.len(), &mut out);
-            out
-        })
-        .into_iter()
-        .flatten()
-        .collect();
-
-        pending.extend(wave_batches);
+            (out, work.effort)
+        });
+        for (batches, own) in wave_batches {
+            pending.extend(batches);
+            effort.add(own);
+        }
         let buffered_pairs: usize = pending.iter().map(|s| s.pairs.len()).sum();
         if pending.len() > 1 && (wave_end == tables.end || buffered_pairs >= compact_threshold) {
             let merged = merge_dedup_seeds(&pending, num_spans, threads);
@@ -470,7 +510,7 @@ fn seeds_inner(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<i
         pending.clear();
         pending.push(merged);
     }
-    pending
+    (pending, effort)
 }
 
 /// The place of `i` in its group, and `j`.
@@ -541,7 +581,7 @@ pub fn starts(counts: &mut [u32]) {
 
 impl Work {
     /// Lists the rows of every bucket with at least `least` entries, in order, with zero `kept` buffer.
-    fn buckets(&mut self, ranks: &Ranks, table: usize, least: u32, three_lanes: bool) {
+    fn buckets<const THREE: bool>(&mut self, ranks: &Ranks, table: usize, least: u32) {
         self.sizes.fill(0);
         self.entries.clear();
         self.chunk_ends.clear();
@@ -549,7 +589,7 @@ impl Work {
             self.chunk_ends.reserve(ranks.0.len() - self.chunk_ends.capacity());
         }
         for chunk in &ranks.0 {
-            self.enter(chunk, table, three_lanes);
+            self.enter::<THREE>(chunk, table);
             self.chunk_ends.push(self.entries.len());
         }
         let count = self.number(least);
@@ -607,8 +647,8 @@ impl Work {
     }
 
     /// Enters the rows of one chunk whose ranks in the table have a small sum.
-    fn enter(&mut self, chunk: &Chunk, table: usize, three_lanes: bool) {
-        chunk.unpack_lanes(table, three_lanes, &mut self.lane_buf);
+    fn enter<const THREE: bool>(&mut self, chunk: &Chunk, table: usize) {
+        chunk.unpack_lanes(table, THREE, &mut self.lane_buf);
         let ranks: [&[[u8; 64]]; JOINED] = std::array::from_fn(|q| self.lane_buf[q].as_chunks::<64>().0);
         let sizes: &mut [u8; WAYS * simd::BUCKETS] = self.sizes.as_mut_slice().try_into().unwrap();
         for w in 0..chunk.rows.len().div_ceil(64) {
@@ -651,12 +691,14 @@ impl Work {
                 half.resize(size + size / 4 + 8, [0; 4]);
             }
         }
+        let compared = if across == 0 { size * (size - 1) / 2 } else { first * (size - first) };
         let unalike = size >= CROWD && table >= FIRST;
         let [firsts, seconds] = &mut self.halves;
         for (k, at) in bucket.clone().enumerate() {
             simd::prefetch(&folds[self.rows[(at + AHEAD).min(self.rows.len() - 1)] as usize]);
             [firsts[k], seconds[k]] = folds[self.rows[at] as usize].halves();
         }
+        let (mut close, mut seeds) = (0, 0);
         let mut a = 0;
         while a < first {
             let [firsts, seconds] = &self.halves;
@@ -684,11 +726,16 @@ impl Work {
                 self.pairs[end] = [rows[ma], rows[mb]];
                 end += ((apart <= rule.limits.most(rows[ma] as usize, rows[mb] as usize)) & (rows[mb] - rows[ma] >= rule.near) & !(unalike & (apart < rule.limits.equal()))) as usize;
             }
+            close += count;
+            seeds += end - self.found;
             self.found = end;
             if end >= MANY {
                 self.store(rule.span, folds.len(), out);
             }
         }
+        self.effort.mates += compared as u64;
+        self.effort.close += close as u64;
+        self.effort.seeds += seeds as u64;
     }
 
     /// Moves the pairs found to `out`.
