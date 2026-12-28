@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+### Changed
+
+- `fastscan alike` and `alike::alike` compare all pairs where their first 8 tables show that this costs less than the
+  other tables, and then miss none. This is so at low limits, and for rows that all have much in common, such as signs of
+  embeddings. 125,000 proteins at a bit similarity of 0.143 take 233 billion cycles, from 557, and 30,000 rows of signs
+  at 0.5 take 25, from 282. Elsewhere the pairs are the same, for up to about 1% more instructions. `alike::cross` and
+  `vast` do not do this.
+
 ## 0.6.0 (2026-12-26)
 
 ### Changed
