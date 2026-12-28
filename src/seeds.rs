@@ -728,6 +728,8 @@ impl Work {
                 let target = (end + count).max(self.pairs.len() + self.pairs.len() / 2).min(MANY + count + 64);
                 self.pairs.resize(target.max(end + count), [0; 2]);
             }
+            // Slices, so that their lengths stay in registers in the loop.
+            let (firsts, seconds) = (&firsts[..size], &seconds[..size]);
             for &[ma, mb] in &self.mates[..count] {
                 let (ma, mb) = (ma as usize, mb as usize);
                 let apart = simd::differ(&firsts[ma], &firsts[mb]) + simd::differ(&seconds[ma], &seconds[mb]);
