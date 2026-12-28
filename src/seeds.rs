@@ -582,7 +582,6 @@ pub fn starts(counts: &mut [u32]) {
 
 impl Work {
     /// Lists the rows of every bucket with at least `least` entries, in order, with zero `kept` buffer.
-    #[inline(never)]
     fn buckets<const THREE: bool>(&mut self, ranks: &Ranks, table: usize, least: u32) {
         self.sizes.fill(0);
         self.entries.clear();
@@ -674,7 +673,7 @@ impl Work {
     }
 
     /// Adds the pairs of one bucket.
-    #[inline(never)]
+    #[inline(always)]
     fn mates<const COUNT: bool>(&mut self, bucket: Range<usize>, folds: &[Fold], rule: Rule<impl Limits>, table: usize, out: &mut Vec<Seeds>) {
         let size = bucket.len();
         if size < 2 {
