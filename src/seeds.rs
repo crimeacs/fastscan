@@ -439,7 +439,8 @@ pub(crate) fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: us
 
 /// [`seeds`] or [`seeds_3lane`], merged with the seeds of tables that were read before, and what these `tables` took.
 /// `THREE` lanes are joined instead of 5, and pairs are counted for the [`Effort`] only if `COUNT` says so. The compiler
-/// knows both, because they are used in the inner loop.
+/// knows both, because they are used in the inner loop. Counted batches come back unmerged: the next call, or the caller, merges
+/// them with the others. All others come back as one batch at most.
 pub fn seeds_counted<const THREE: bool, const COUNT: bool>(
     ranks: &Ranks,
     folds: &[Fold],
@@ -449,11 +450,11 @@ pub fn seeds_counted<const THREE: bool, const COUNT: bool>(
     threads: usize,
 ) -> (Vec<Seeds>, Effort) {
     let mut effort = Effort::default();
-    if tables.is_empty() || folds.is_empty() || ranks.0.is_empty() {
+    if folds.is_empty() || ranks.0.is_empty() {
         return (before, effort);
     }
     // The few tables of a trial are shared out one by one, so that threads do not wait.
-    let few = if COUNT && tables.len() <= 2 * FEW { 1 } else { FEW };
+    let few = if COUNT && threads > 1 && tables.len() <= 2 * FEW { 1 } else { FEW };
     let num_spans = folds.len().div_ceil(rule.span);
     let compact_threshold = folds.len().saturating_mul(4).max(1 << 20);
     let mut pending = before;
@@ -493,7 +494,7 @@ pub fn seeds_counted<const THREE: bool, const COUNT: bool>(
             effort.add(own);
         }
         let buffered_pairs: usize = pending.iter().map(|s| s.pairs.len()).sum();
-        if pending.len() > 1 && (wave_end == tables.end || buffered_pairs >= compact_threshold) {
+        if pending.len() > 1 && buffered_pairs >= compact_threshold {
             let merged = merge_dedup_seeds(&pending, num_spans, threads);
             pending.clear();
             pending.push(merged);
@@ -501,7 +502,7 @@ pub fn seeds_counted<const THREE: bool, const COUNT: bool>(
         wave_start = wave_end;
     }
 
-    if pending.len() > 1 {
+    if pending.len() > 1 && !COUNT {
         let merged = merge_dedup_seeds(&pending, num_spans, threads);
         pending.clear();
         pending.push(merged);
