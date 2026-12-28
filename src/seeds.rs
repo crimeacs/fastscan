@@ -229,7 +229,7 @@ pub struct Rule<L> {
 /// Pairs of bucket mates in these `tables` that `rule` lets through, joining 3 lanes instead of 5
 /// for low-Jaccard unordered searches (`least < 0.48`) where 5-lane collision rates fall as `T^5`.
 pub fn seeds_3lane(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
-    seeds_counted::<true>(ranks, folds, tables, rule, Vec::new(), threads).0
+    seeds_counted::<true, false>(ranks, folds, tables, rule, Vec::new(), threads).0
 }
 
 /// What a search did, to judge what the rest of it will cost.
@@ -391,7 +391,7 @@ struct Work {
 
 /// Pairs of bucket mates in these `tables` that `rule` lets through.
 pub fn seeds(ranks: &Ranks, folds: &[Fold], tables: Range<usize>, rule: Rule<impl Limits>, threads: usize) -> Vec<Seeds> {
-    seeds_counted::<false>(ranks, folds, tables, rule, Vec::new(), threads).0
+    seeds_counted::<false, false>(ranks, folds, tables, rule, Vec::new(), threads).0
 }
 
 pub(crate) fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: usize) -> Seeds {
@@ -438,8 +438,9 @@ pub(crate) fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: us
 }
 
 /// [`seeds`] or [`seeds_3lane`], merged with the seeds of tables that were read before, and what these `tables` took.
-/// `THREE` is known to the compiler, because the choice of lanes is made in the inner loop.
-pub fn seeds_counted<const THREE: bool>(
+/// `THREE` lanes are joined instead of 5, and pairs are counted for the [`Effort`] only if `COUNT` says so. The compiler
+/// knows both, because they are used in the inner loop.
+pub fn seeds_counted<const THREE: bool, const COUNT: bool>(
     ranks: &Ranks,
     folds: &[Fold],
     tables: Range<usize>,
@@ -451,8 +452,8 @@ pub fn seeds_counted<const THREE: bool>(
     if tables.is_empty() || folds.is_empty() || ranks.0.is_empty() {
         return (before, effort);
     }
-    // A few tables are shared out one by one, so that threads do not wait.
-    let few = if tables.len() <= 2 * FEW { 1 } else { FEW };
+    // The few tables of a trial are shared out one by one, so that threads do not wait.
+    let few = if COUNT && tables.len() <= 2 * FEW { 1 } else { FEW };
     let num_spans = folds.len().div_ceil(rule.span);
     let compact_threshold = folds.len().saturating_mul(4).max(1 << 20);
     let mut pending = before;
@@ -485,7 +486,7 @@ pub fn seeds_counted<const THREE: bool>(
                 let mut first = 0;
                 for bucket in 0..work.ends.len() {
                     let end = work.ends[bucket] as usize;
-                    work.mates(first..end, folds, rule, table, &mut out);
+                    work.mates::<COUNT>(first..end, folds, rule, table, &mut out);
                     first = end;
                 }
             }
@@ -581,6 +582,7 @@ pub fn starts(counts: &mut [u32]) {
 
 impl Work {
     /// Lists the rows of every bucket with at least `least` entries, in order, with zero `kept` buffer.
+    #[inline(never)]
     fn buckets<const THREE: bool>(&mut self, ranks: &Ranks, table: usize, least: u32) {
         self.sizes.fill(0);
         self.entries.clear();
@@ -672,7 +674,8 @@ impl Work {
     }
 
     /// Adds the pairs of one bucket.
-    fn mates(&mut self, bucket: Range<usize>, folds: &[Fold], rule: Rule<impl Limits>, table: usize, out: &mut Vec<Seeds>) {
+    #[inline(never)]
+    fn mates<const COUNT: bool>(&mut self, bucket: Range<usize>, folds: &[Fold], rule: Rule<impl Limits>, table: usize, out: &mut Vec<Seeds>) {
         let size = bucket.len();
         if size < 2 {
             return;
@@ -691,7 +694,6 @@ impl Work {
                 half.resize(size + size / 4 + 8, [0; 4]);
             }
         }
-        let compared = if across == 0 { size * (size - 1) / 2 } else { first * (size - first) };
         let unalike = size >= CROWD && table >= FIRST;
         let [firsts, seconds] = &mut self.halves;
         for (k, at) in bucket.clone().enumerate() {
@@ -726,16 +728,21 @@ impl Work {
                 self.pairs[end] = [rows[ma], rows[mb]];
                 end += ((apart <= rule.limits.most(rows[ma] as usize, rows[mb] as usize)) & (rows[mb] - rows[ma] >= rule.near) & !(unalike & (apart < rule.limits.equal()))) as usize;
             }
-            close += count;
-            seeds += end - self.found;
+            if COUNT {
+                close += count;
+                seeds += end - self.found;
+            }
             self.found = end;
             if end >= MANY {
                 self.store(rule.span, folds.len(), out);
             }
         }
-        self.effort.mates += compared as u64;
-        self.effort.close += close as u64;
-        self.effort.seeds += seeds as u64;
+        if COUNT {
+            let compared = if across == 0 { size * (size - 1) / 2 } else { first * (size - first) };
+            self.effort.mates += compared as u64;
+            self.effort.close += close as u64;
+            self.effort.seeds += seeds as u64;
+        }
     }
 
     /// Moves the pairs found to `out`.

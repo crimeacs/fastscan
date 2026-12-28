@@ -286,7 +286,7 @@ fn find_indexed(
         };
         let effort = std::cell::Cell::new(Effort::default());
         let read = |range| {
-            let (found, own) = seeds::seeds_counted::<false>(&ranks, &folds, range, rule, Vec::new(), threads);
+            let (found, own) = seeds::seeds_counted::<false, true>(&ranks, &folds, range, rule, Vec::new(), threads);
             let mut sum = effort.get();
             sum.add(own);
             effort.set(sum);
@@ -296,15 +296,19 @@ fn find_indexed(
     } else {
         // The last tables, because the first ones report more of the pairs that are nearly equal.
         let first = tables - TRIAL;
-        let read = |range, before| {
-            if three_lanes {
-                seeds::seeds_counted::<true>(&ranks, &folds, range, rule, before, threads)
-            } else {
-                seeds::seeds_counted::<false>(&ranks, &folds, range, rule, before, threads)
-            }
+        let (found, effort) = if three_lanes {
+            seeds::seeds_counted::<true, true>(&ranks, &folds, first..tables, rule, Vec::new(), threads)
+        } else {
+            seeds::seeds_counted::<false, true>(&ranks, &folds, first..tables, rule, Vec::new(), threads)
         };
-        let (found, effort) = read(first..tables, Vec::new());
-        (!dearer(effort)).then(|| read(0..first, found).0)
+        // Nobody reads the effort of the others, so it is not counted.
+        (!dearer(effort)).then(|| {
+            if three_lanes {
+                seeds::seeds_counted::<true, false>(&ranks, &folds, 0..first, rule, found, threads).0
+            } else {
+                seeds::seeds_counted::<false, false>(&ranks, &folds, 0..first, rule, found, threads).0
+            }
+        })
     };
     // Free BOTH `ranks` and `folds` (`~136 B/active_row`) before verifying pairs or allocating outputs.
     drop(ranks);
