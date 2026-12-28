@@ -483,12 +483,7 @@ pub fn seeds_counted<const THREE: bool, const COUNT: bool>(
                 work.buckets::<THREE>(ranks, table, rule.bucket);
                 work.effort.tables += 1;
                 work.effort.entries += work.entries.len() as u64;
-                let mut first = 0;
-                for bucket in 0..work.ends.len() {
-                    let end = work.ends[bucket] as usize;
-                    work.mates::<COUNT>(first..end, folds, rule, table, &mut out);
-                    first = end;
-                }
+                work.table::<COUNT>(folds, rule, table, &mut out);
             }
             work.store(rule.span, folds.len(), &mut out);
             (out, work.effort)
@@ -669,6 +664,17 @@ impl Work {
                 let size = &mut sizes[bucket as usize + place % WAYS * simd::BUCKETS];
                 *size = size.saturating_add(1);
             }
+        }
+    }
+
+    /// Adds the pairs of all buckets. A function of its own, so that the inner loop does not share registers with its callers.
+    #[inline(never)]
+    fn table<const COUNT: bool>(&mut self, folds: &[Fold], rule: Rule<impl Limits>, table: usize, out: &mut Vec<Seeds>) {
+        let mut first = 0;
+        for bucket in 0..self.ends.len() {
+            let end = self.ends[bucket] as usize;
+            self.mates::<COUNT>(first..end, folds, rule, table, out);
+            first = end;
         }
     }
 
