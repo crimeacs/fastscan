@@ -53,11 +53,11 @@ what contamination of a sequenced genome looks like.
 ([Atlas](https://gist.github.com/crimeacs/706272c41349c4d47a924a2320685335))
 
 **Bugs in code that was fixed only once.** Where a block has a near-copy, a difference between the two is often a
-fix that one of them never got. Reading such differences led to eight pull requests, which their maintainers have
-yet to decide on: [Redis](https://github.com/redis/redis/pull/16578),
-[Valkey](https://github.com/valkey-io/valkey/pull/6148), [LLVM](https://github.com/llvm/llvm-project/pull/255678),
-[OpenSSL](https://github.com/openssl/openssl/pull/34665), [Vim](https://github.com/vim/vim/pull/22389),
-[tmux](https://github.com/tmux/tmux/pull/6058), [gunicorn](https://github.com/benoitc/gunicorn/pull/3863) and
+fix that one of them never got. Reading such differences led to eight pull requests. The fix for
+[tmux](https://github.com/tmux/tmux/pull/6058) was accepted. The other seven are still open:
+[Redis](https://github.com/redis/redis/pull/16578), [Valkey](https://github.com/valkey-io/valkey/pull/6148),
+[LLVM](https://github.com/llvm/llvm-project/pull/255678), [OpenSSL](https://github.com/openssl/openssl/pull/34665),
+[Vim](https://github.com/vim/vim/pull/22389), [gunicorn](https://github.com/benoitc/gunicorn/pull/3863) and
 [nng](https://github.com/nanomsg/nng/pull/2461).
 
 **Earthquakes that repeat.** In 21 hours of ground motion from one station near the 1999 Hector Mine earthquake,
