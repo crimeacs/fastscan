@@ -142,7 +142,7 @@ fn most_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize, tally: 
     let mut ranks = seeds::ranks_indexed(rows.len(), Some(&entered_ids), true, false, typical, threads, |i| &rows[i]);
     drop(entered_ids);
 
-    let mut seeds = seeds::seeds_counted(&ranks, &folds, 0..first, rule, false, threads, tally);
+    let mut seeds = seeds::tallied(&ranks, &folds, 0..first, rule, false, threads, tally);
     let met: Vec<AtomicBool> = (0..rows.len()).map(|_| AtomicBool::new(false)).collect();
     par::jobs(seeds.len(), threads, || (), |_, few| {
         seeds[few].rows(rule.span, |row| {
@@ -154,7 +154,7 @@ fn most_pairs(rows: &[[u8; 256]], least: u32, near: u32, threads: usize, tally: 
     ranks.narrow(|i| met[i].load(Relaxed), threads);
     drop(met);
 
-    seeds.extend(seeds::seeds_counted(&ranks, &folds, first..tables as usize, rule, false, threads, tally));
+    seeds.extend(seeds::tallied(&ranks, &folds, first..tables as usize, rule, false, threads, tally));
     drop(ranks);
 
     let rule = grow::Rule {

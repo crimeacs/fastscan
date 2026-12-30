@@ -112,7 +112,7 @@ Blocks below 50 tokens or 8 lines are not reported, unless you lower `--min-toke
 **GitHub Actions**, with the results in code scanning:
 
 ```yaml
-- uses: crimeacs/fastscan@v0.4.0
+- uses: crimeacs/fastscan@v0.6.0
   id: fastscan
   with:
     path: ./src
@@ -166,6 +166,9 @@ fastscan fingerprint Deci5.Pick.19991015130000.CI.CDY.EHZ.sac cdy.fp 20 0 10 6 0
 fastscan pairs cdy.fp cdy-pairs 115 5
 ```
 
+Fingerprints start at uneven gaps, 5 frames on average here, so that two copies of a signal line up whatever the time
+between them. `cdy.fp.starts` has the start of each one, in seconds. Add `--even` for exactly every 5 frames.
+
 `pairs` is for fingerprints in time order, and writes the format of [FAST](https://github.com/stanford-futuredata/FAST).
 For fingerprints in any order, such as those of molecules in a [chemfp FPS file](https://chemfp.com/fps_format/), use
 `alike`, with the Tanimoto similarity from which pairs count:
@@ -183,6 +186,29 @@ fastscan vast rows.fp pairs.tsv 0.8
 
 It needs up to 190 bytes of temporary space per row at a similarity of 0.8, next to the result unless told otherwise.
 
+## Proteins
+
+```sh
+fastscan proteins proteins.fasta clusters.tsv --representatives representatives.fasta
+```
+
+Puts proteins that are at least 90% identical in clusters. Each line of `clusters.tsv` has a representative and a
+member. Identity counts changed letters over the whole length of both proteins, so a fragment is not a member of the
+cluster of its whole protein, as it can be in other programs. `--identity` takes 0.9 to 1.
+
+On 16 million proteins of TrEMBL it took 5.7 times fewer cycles than DIAMOND and 19 times fewer than the default of
+MMseqs2, and found as many true pairs as the latter ([numbers](docs/benchmarks.md#sixteen-million-proteins)).
+
+Know its limits before you use it ([measured](docs/benchmarks.md#limits-of-the-protein-search)):
+
+- It misses some pairs just above 90% identity: about 1 in 10 of the real pairs from 90 to 95%, and up to half of short
+  proteins with changes at random places at exactly 90%. From 93% on, it finds nearly all.
+- Large families of near copies are slow: 10,000 variants of one protein took 99 s, and twice as many take four times as
+  long. It stops at a billion similar pairs, or about 45,000 such variants.
+- It was measured with up to 16 million proteins, and its work grows almost with their square. For hundreds of millions,
+  use MMseqs2 or DIAMOND.
+- Two members of a cluster can be less than 90% identical to each other; only the representative is sure to be.
+
 ## From Rust
 
 ```rust
@@ -194,7 +220,8 @@ for (i, j, _) in alike::alike(&rows, encode::oph_bit_threshold(0.8), 8) {
 }
 ```
 
-`alike::alike_into` and `alike::cross_into` stream matches without allocating a result vector, `alike::alike_file`
+`alike::alike_early` stops once it has found about 99.9% of the pairs by its own estimate, which can take less than half
+of the work. On the command line this is `fastscan alike --early-stop`. `alike::alike_into` and `alike::cross_into` stream matches without allocating a result vector, `alike::alike_file`
 scans multi-million-row sketch files out-of-core via tiled `mmap` (`u64` row indices, bounded RAM), `alike::Index`
 takes rows one at a time, `vast::vast_file` is for up to billions of rows, and `join::join` is for rows in time order. `encode` makes rows from text, sets, vectors
 and other fingerprints.

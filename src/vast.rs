@@ -673,7 +673,7 @@ struct Check {
 fn compare(a: &Row, b: &Row, least: f64) -> Option<f32> {
     let both = shared(a, b);
     let either = shared(a, a) + shared(b, b) - both;
-    (both > 0 && both as f64 >= least * either as f64 - 1e-9).then(|| both as f32 / either as f32)
+    (both > 0 && both as f64 >= least * either as f64 - 1e-9).then_some(both as f32 / either as f32)
 }
 
 /// Does `count` jobs on all threads, then lets each thread finish. Stops at the first error.

@@ -4,10 +4,6 @@
 
 ### Added
 
-- `fastscan vast` and `vast::vast_file` find all similar pairs among billions of rows in a file, and `vast::vast` does so
-  in memory. Keys get longer as the rows get more, so the work per row hardly grows. A billion rows took 212 s and 2.6 GB
-  of memory on an Apple M5 Max, with 174 GB of temporary files. `bench/scale` has the program that measured this.
-
 - `alike`, `vast`, `pairs` and `dedup` print how many pairs were possible, how many comparisons of summaries they made
   (`compared`) and how many of all bits (`checked`). In the library, `alike_into` and `cross_into` return these as
   `seeds::Counts`, and `join_counted`, `alike_wide_counted` and `alike_file_counted` are new.
@@ -17,6 +13,12 @@
 
 ### Changed
 
+- `fastscan alike` and `alike::alike` compare all pairs where their first 8 tables show that this costs less than the
+  other tables, and then miss none. This is so at low limits, and for rows that all have much in common, such as signs of
+  embeddings. 125,000 proteins at a bit similarity of 0.143 take 233 billion cycles, from 557, and 30,000 rows of signs
+  at 0.5 take 25, from 282. Elsewhere the pairs are the same, for up to about 1% more instructions. `alike::cross` and
+  `vast` do not do this.
+
 - The README called all possible pairs "compared". It now gives the possible pairs and the comparisons made.
 
 ### Fixed
@@ -25,10 +27,34 @@
   only records of different files. 200,000 training records against 30,106 benchmark questions at a similarity of 0.5
   take 24 s of processor time, from 90 s, and at the usual 0.8 2.7 s, from 3.4 s. The pairs are the same.
 
-## 0.5.0 (2026-12-23)
+## 0.6.0 (2026-12-26)
+
+### Changed
+
+- `fastscan discover`, `studio` and `fingerprint` cut recordings at uneven gaps instead of at equal ones, so that two
+  copies of a signal line up whatever the time between them. The number of fingerprints is about the same. For repeating
+  earthquakes at two stations, 94% of the known pairs reach a similarity of 0.65, from 49%, and for sounds planted in
+  wind and rain 34 to 73%, from 10 to 25% (`docs/benchmarks.md`).
+- `fastscan fingerprint` also writes `OUT.fp.starts`, with the start of each fingerprint in seconds. Programs that
+  multiply the number of a fingerprint by the step must read it, or ask for equal gaps with `--even`, which gives the
+  same bytes as before.
+- `fastscan mars` keeps equal gaps, as its results are in the paper.
+- In the library, `fingerprint::Params` has `starts` instead of `step`, and `discover::Lens` has the new field `even`
+  and no longer `dt_sec`. The module `starts` has the pattern.
+
+## 0.5.0 (2026-12-25)
 
 ### Added
 
+- `fastscan vast` and `vast::vast_file` find all similar pairs among billions of rows in a file, and `vast::vast` does so
+  in memory. Keys get longer as the rows get more, so the work per row hardly grows. A billion rows took 212 s and 2.6 GB
+  of memory on an Apple M5 Max, with 174 GB of temporary files. `bench/scale` has the program that measured this.
+- `fastscan proteins` and `proteins::cluster` put the proteins of a FASTA file in clusters with at least 90% identity. Every
+  member is compared letter by letter with its representative.
+- `fastscan alike --early-stop`, `alike::alike_early` and `alike_bytes(early_stop=True)` in Python stop once about 99.9%
+  of the pairs are found, by an estimate from two sets of tables that agree. 576,073 proteins at a similarity of 0.7 take
+  3.3 billion cycles, from 8.0, and keep 99.95% of the pairs. 600,000 molecules at 0.8 take 7.9, from 11.1, and keep
+  99.96%. With few pairs it does not stop early. The missing pairs are mostly close to the limit.
 - `fastscan discover` finds the repeating moments in one SAC or WAV recording, and their stacks. `fastscan studio` shows
   them in a browser.
 - `fastscan mars` searches the recordings of the whole NASA InSight mission, 2019 to 2022, and `fastscan mars-density`
@@ -37,13 +63,20 @@
   trade on paper only. If `COINBASE_API_KEY` is set, or is in a `.env` file, `coinbase-paper` uses it to sign in to Coinbase.
 - The library has the modules `atlas`, `discover`, `mars`, `mseed`, `quant` and `studio`.
 
-### Fixed
-
-- npm: `npx fastscan-clones pmdm-lint` ran `clones` in 0.4.0. Version 0.4.1, which was for npm only, had this fix first.
-
 ### Changed
 
+- `alike` takes the largest row into account in its first filter. Where rows have equal numbers of ones, as codes of vectors
+  do, this rejects most candidates earlier: 172,032 rows of neuron weights at 0.4 take 3.4 billion cycles, from 6.0, and
+  151,669 token embeddings 27.6, from 33.9. The pairs were the same on all seven datasets tried.
+- The package on crates.io no longer contains the draft paper, which had made it too large.
 - The macOS tests have their own workflow, and are tried again when GitHub has no machine for them.
+
+### Fixed
+
+- `fastscan dedup --against` compared the records within each file too, and then threw those pairs away. It now compares
+  only records of different files. 200,000 training records against 30,106 benchmark questions at a similarity of 0.5
+  take 24 s of processor time, from 90 s, and at the usual 0.8 2.7 s, from 3.4 s. The pairs are the same.
+- npm: `npx fastscan-clones pmdm-lint` ran `clones` in 0.4.0. Version 0.4.1, which was for npm only, had this fix first.
 
 ## 0.4.0 (2026-12-23)
 

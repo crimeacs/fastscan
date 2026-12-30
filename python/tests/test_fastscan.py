@@ -104,6 +104,8 @@ class Fingerprints(unittest.TestCase):
             with open(fp_path, "wb") as f:
                 f.write(packed)
             in_mem = sorted((i, j) for i, j, _ in fastscan.alike_bytes(packed, row_bytes=256, similarity=0.95))
+            early = sorted((i, j) for i, j, _ in fastscan.alike_bytes(packed, similarity=0.95, early_stop=True))
+            self.assertEqual(early, in_mem)
             on_disk = sorted((i, j) for i, j, _ in fastscan.alike_file(fp_path, tile_rows=64, similarity=0.95))
             self.assertEqual(on_disk, in_mem)
 

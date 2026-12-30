@@ -73,6 +73,10 @@ fn mistakes_end_with_a_message() {
         (&["alike", "a.fps", "out", "0.8"], "line 2"),
         (&["alike", "a.fps"], "wrong number of arguments"),
         (&["vast", "a.fp", "out", "0.8"], "whole number of rows"),
+        (&["proteins", "a.fasta"], "needs an input and an output file"),
+        (&["proteins", "missing.fasta", "out"], "cannot read missing.fasta"),
+        (&["proteins", "a.jsonl", "out"], "no FASTA records"),
+        (&["proteins", "a.jsonl", "out", "--identity", "0.5"], "--identity must be from 0.9 to 1"),
         (&["vast", "missing.fp", "out", "0.8"], "cannot read missing.fp"),
         (&["pairs", "a.fp", "out", "115", "5"], "whole number of 2,048-bit"),
         (&["fingerprint", "a.fp", "o", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1"], "not a little-endian SAC file"),
@@ -151,6 +155,8 @@ fn alike_checks_wide_fingerprints() {
     let (code, out, err) = folder.run(&["alike", "in.fps", "out.tsv", "0.7", "2"], "");
     assert_eq!((code, folder.read("out.tsv").as_str()), (0, "a\tc\t0.8000\n"), "{err}");
     assert!(out.starts_with("n=3 pairs=1 possible=3 compared="), "{out}");
+    let (code, _, err) = folder.run(&["alike", "in.fps", "early.tsv", "0.7", "--early-stop"], "");
+    assert_eq!((code, folder.read("early.tsv").as_str()), (0, "a\tc\t0.8000\n"), "{err}");
 }
 
 #[test]
@@ -169,6 +175,26 @@ fn vast_finds_pairs_and_leaves_no_files() {
     assert_eq!((code, lines), (0, vec!["0\t2\t1.0000", "0\t3\t0.9900", "2\t3\t0.9900"]), "{err}");
     assert!(out.contains("n=4 pairs=3 possible=6 compared="), "{out}");
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 2);
+}
+
+#[test]
+fn proteins_in_clusters() {
+    let folder = Folder::new("proteins");
+    let long = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALR";
+    let near = long.replace("QAPILS", "QAPVLS");
+    let other: String = long.chars().rev().collect();
+    folder.write("in.fasta", format!(">sp|A one\n{}\n{}\n>B two\n{near}\n>C\n{other}\n>D\n{}\n>E", &long[..60], &long[60..], long.to_lowercase()));
+    let (code, out, err) = folder.run(&["proteins", "in.fasta", "out.tsv", "--representatives", "heads.fasta", "-j", "2"], "");
+    assert_eq!((code, folder.read("out.tsv").as_str()), (0, "sp|A\tsp|A\nsp|A\tB\nC\tC\nsp|A\tD\nE\tE\n"), "{err}");
+    assert!(out.starts_with("proteins=5 clusters=3 pairs=1"), "{out}");
+    assert_eq!(folder.read("heads.fasta"), format!(">sp|A one\n{}\n{}\n>C\n{other}\n>E\n", &long[..60], &long[60..]));
+    let (code, out, _) = folder.run(&["proteins", "in.fasta", "-", "--identity=1"], "");
+    assert_eq!((code, out.as_str()), (0, "sp|A\tsp|A\nB\tB\nC\tC\nsp|A\tD\nE\tE\n"));
+    let (code, _, err) = folder.run(&["proteins", "in.fasta", "out.tsv", "--most-pairs", "0"], "");
+    assert!(code == 2 && err.contains("more than 0 pairs"), "{err}");
+    folder.write("dna.fasta", ">x\nACGTTGCANNACGT\n");
+    let (code, _, err) = folder.run(&["proteins", "dna.fasta", "out.tsv"], "");
+    assert!(code == 2 && err.contains("looks like DNA"), "{err}");
 }
 
 #[test]
@@ -225,4 +251,29 @@ fn survives_a_closed_pipe() {
     let output = child.wait_with_output().unwrap();
     // SIGPIPE, without the message of a panic.
     assert_eq!((output.status.signal(), output.stderr.len()), (Some(13), 0));
+}
+
+#[test]
+fn fingerprint_lists_uneven_starts() {
+    let folder = Folder::new("fingerprint");
+    // SAC: a header of 632 bytes, in which word 76 is the version and word 79 the number of samples.
+    let count = 6000u32;
+    let mut sac = vec![0u8; 632];
+    sac[304..308].copy_from_slice(&6u32.to_le_bytes());
+    sac[316..320].copy_from_slice(&count.to_le_bytes());
+    sac.extend((0..count).flat_map(|i| ((i * i % 997) as f32).to_le_bytes()));
+    folder.write("in.sac", sac);
+    let run = |more: &[&str]| folder.run(&[&"fingerprint in.sac out.fp 20 0 10 6 0.2 32 5 200 32 2".split(' ').collect::<Vec<_>>(), more].concat(), "");
+    let rows = || std::fs::metadata(folder.0.join("out.fp")).unwrap().len() as usize / 256;
+
+    let (code, _, error) = run(&[]);
+    assert_eq!(code, 0, "{error}");
+    let starts = folder.read("out.fp.starts");
+    assert_eq!(starts.lines().count(), rows());
+    assert_eq!(starts.lines().take(8).collect::<Vec<_>>(), ["0.000", "0.200", "0.600", "1.600", "2.400", "3.600", "6.200", "6.400"]);
+
+    // 1,471 frames, so 1,440 places for 32 of them.
+    assert_eq!(run(&["--even"]).0, 0);
+    assert_eq!(rows(), 288);
+    assert!(!folder.0.join("out.fp.starts").exists(), "the list of the earlier run was left");
 }
