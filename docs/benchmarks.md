@@ -1,9 +1,68 @@
 # Benchmarks
 
+"Possible" pairs are all pairs, n(n - 1)/2: what a search without an index would compare. fastscan does not compare
+them all. "Compared" counts comparisons of the short summaries of two rows, again each time a pair meets in another
+table, and "checked" counts comparisons of all 2,048 bits. `alike`, `vast`, `pairs` and `dedup` print all three.
+
+## Work and spread
+
+24 December 2026, five runs each with 8 threads, mean ± standard deviation, for the whole run from file to result.
+MacBook with Apple M5 Max (18 cores), 36 GB of memory, macOS 27.2 (26B123), rustc 1.100.1. **The computer was busy**, with a
+load of 40.97 to 51.59, so the times are longer than those below from 23 December, and cycles are the better measure.
+
+| Command | Input | Possible | Compared | Checked | Pairs found | Billions of cycles | Billions of instructions | Seconds |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `alike` at 0.8 | ChEMBL 37, 2,897,819 molecules | 4.2 trillion | 21.7 billion | 4.96 million | 4,493,675 | 116.2 ± 3.2 | 378.5 ± 1.1 | 33.74 ± 8.22 |
+| `dedup` at 0.8 | 1 million made-up records, 403 MB | 500 billion | 717 million | 92,687 | 53,514 | 39.7 ± 1.1 | 92.2 ± 0.4 | 4.24 ± 0.88 |
+| `pairs` at 115 bits | Hector Mine, 74,793 fingerprints | 2.8 billion | 13.1 million | 1.11 million | 291,226 | 1.15 ± 0.02 | 3.22 ± 0.01 | 0.11 ± 0.01 |
+| `alike_file` at 0.85, one run, 6 threads | PubMed, 29,029,586 abstracts | 421 trillion | 87.2 billion | 59,607 | 48,974 | 1,943 | not measured | 220 |
+
+The records are those that `texts(1_000_000, 1)` in `.github/speed.py` makes. The run on PubMed is the search in the README,
+repeated to count, and found the same number of pairs.
+
+## Which part of all pairs is compared
+
+If this part stays the same as the rows get more, the work grows with their square. Each corpus was sampled at random, and a
+smaller sample is part of a larger one. Recordings were sampled in blocks of 1,024 neighbours, because `pairs` uses the
+neighbours. Recall is from 500 random rows of each sample, compared with all others, and added over the samples.
+
+| Corpus | Search | From | Rows | Compared, fewest rows | Compared, most rows | Checked, most rows | Cycles for the last doubling | Found |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Molecules, ChEMBL 37 | `alike` | 0.7 | 90,000 to 2.88 million | 1.55% | 1.54% | 0.000436% | 3.8× | 9,982 of 10,001 |
+| Molecules, ChEMBL 37 | `alike` | 0.8 | 90,000 to 2.88 million | 0.523% | 0.516% | 0.000118% | 3.7× | 2,669 of 2,675 |
+| Molecules, ChEMBL 37 | `alike` | 0.9 | 90,000 to 2.88 million | 0.157% | 0.154% | 0.0000322% | 3.4× | 749 of 752 |
+| Molecules, ChEMBL 37 | `vast` | 0.7 | 90,000 to 2.88 million | 0.451% | 0.0885% | 0.00846% | 3.6× | 9,978 of 10,001 |
+| Molecules, ChEMBL 37 | `vast` | 0.8 | 90,000 to 2.88 million | 2.31% | 0.0581% | 0.00198% | 3.0× | 2,670 of 2,675 |
+| Molecules, ChEMBL 37 | `vast` | 0.9 | 90,000 to 2.88 million | 0.128% | 0.00144% | 0.000269% | 1.7× | 750 of 752 |
+| Abstracts, PubMed | `alike` | 0.7 | 125,000 to 4 million | 0.0621% | 0.0636% | 0.00000191% | 3.1× | 66 of 66 |
+| Abstracts, PubMed | `alike` | 0.8 | 125,000 to 4 million | 0.118% | 0.0325% | 0.00000189% | 3.5× | 66 of 66 |
+| Abstracts, PubMed | `alike` | 0.9 | 125,000 to 4 million | 0.0672% | 0.0175% | 0.00000185% | 3.5× | 66 of 66 |
+| Abstracts, PubMed | `vast` | 0.7 | 125,000 to 4 million | 0.0505% | 0.00296% | 0.00000527% | 1.6× | 66 of 66 |
+| Abstracts, PubMed | `vast` | 0.8 | 125,000 to 4 million | 0.0336% | 0.00155% | 0.00000185% | 1.6× | 66 of 66 |
+| Abstracts, PubMed | `vast` | 0.9 | 125,000 to 4 million | 0.0146% | 0.000838% | 0.00000181% | 1.6× | 66 of 66 |
+| Recordings, 9 channels | `pairs` | 115 bits | 42,000 to 672,000 | 0.290% | 0.0787% | 0.00791% | 2.4× | 4,449 of 4,455 |
+| Recordings, 9 channels | `pairs` | 134 bits | 42,000 to 672,000 | 0.112% | 0.0160% | 0.00157% | 2.1× | 529 of 529 |
+| Recordings, 9 channels | `pairs` | 150 bits | 42,000 to 672,000 | 0.0463% | 0.00504% | 0.000346% | 2.0× | 115 of 116 |
+
+- **`alike` compares a constant part of all pairs**, so its work is quadratic, and the last doubling costs up to 4 times.
+- **`vast` compares a smaller part when its keys get longer**, which happens in steps. On abstracts the work is then nearly
+  proportional to the rows. On molecules it is not: at 0.7 and 0.8 the part stayed the same from 360 thousand rows on,
+  and the last doubling cost 3.6 and 3.0 times.
+- **`pairs` compares a smaller part as the recording gets longer**, over these sizes.
+
+So a billion rows are within reach for texts, where this was [tried](#up-to-two-billion-rows) with mostly made-up rows, and
+not shown for molecules. There the result is a limit too: 4.4 million pairs among 2.88 million molecules at 0.8, times 4 for each
+doubling, would be about 500 billion pairs among a billion.
+
+All 87 measurements are in [`bench/scale/curve.tsv`](../bench/scale/curve.tsv). Repeat them with
+`cargo run --release --manifest-path bench/scale/Cargo.toml -- curve FILE alike 1 0.8 4 500 90000 180000`. Recall for abstracts
+rests on few pairs, because few abstracts are alike. The similarity is that of the rows, not of the texts.
+
 ## Measured with the program
 
 Apple M5 Max, 8 threads, on 23 December 2026, while the computer had other work too. Times are for the whole run, from
 the file to the result.
+The number of runs and their spread were not kept; a range is that of the runs seen.
 
 | Command | Input | Result | Time |
 |---|---|---|---:|

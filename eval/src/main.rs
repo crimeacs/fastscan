@@ -11,7 +11,8 @@ fn main() {
         .map(|t| { let w = |k: usize| u32::from_le_bytes(t[k..k + 4].try_into().unwrap()); (w(0), w(4), w(8)) }).collect();
     let alone = read("alone");
     let isolated = alone.iter().filter(|&&a| a == 1).count() as f64;
-    let (mut ms, mut gcyc, mut recall, mut lone) = (f64::MAX, f64::MAX, 1f64, 1f64);
+    // The least of not a number and a number is the number.
+    let (mut ms, mut gcyc, mut recall, mut lone) = (f64::MAX, f64::NAN, 1f64, 1f64);
     for _ in 0..a[3].parse::<usize>().unwrap() {
         let mark = counters::mark();
         let mut got = fastscan::join::join(&data, 115, 5, 8);

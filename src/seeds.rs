@@ -9,6 +9,35 @@
 use crate::par;
 use crate::simd::{self, Columns, Fold, GROUP, Half};
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+/// How many comparisons a search made, to set against the number of all pairs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Comparisons of the summaries of two rows, or only of their first halves. A pair that meets in several
+    /// tables counts each time.
+    pub compared: u64,
+    /// Comparisons of two whole rows.
+    pub checked: u64,
+}
+
+/// `Counts` that all threads add to.
+#[derive(Default)]
+pub(crate) struct Tally {
+    compared: AtomicU64,
+    checked: AtomicU64,
+}
+
+impl Tally {
+    pub fn add(&self, compared: u64, checked: u64) {
+        self.compared.fetch_add(compared, Relaxed);
+        self.checked.fetch_add(checked, Relaxed);
+    }
+
+    pub fn counts(&self) -> Counts {
+        Counts { compared: self.compared.load(Relaxed), checked: self.checked.load(Relaxed) }
+    }
+}
 
 /// Lanes per table.
 pub const JOINED: usize = 5;
@@ -437,8 +466,26 @@ pub(crate) fn merge_dedup_seeds(batches: &[Seeds], num_spans: usize, threads: us
     Seeds { pairs, ends }
 }
 
+pub(crate) fn tallied(
+    ranks: &Ranks,
+    folds: &[Fold],
+    tables: Range<usize>,
+    rule: Rule<impl Limits>,
+    three_lanes: bool,
+    threads: usize,
+    tally: &Tally,
+) -> Vec<Seeds> {
+    let (found, effort) = if three_lanes {
+        seeds_counted::<true, false>(ranks, folds, tables, rule, Vec::new(), threads)
+    } else {
+        seeds_counted::<false, false>(ranks, folds, tables, rule, Vec::new(), threads)
+    };
+    tally.add(effort.mates, 0);
+    found
+}
+
 /// [`seeds`] or [`seeds_3lane`], merged with the seeds of tables that were read before, and what these `tables` took.
-/// `THREE` lanes are joined instead of 5, and pairs are counted for the [`Effort`] only if `COUNT` says so. The compiler
+/// `THREE` lanes are joined instead of 5, and `COUNT` also counts close pairs and seeds. The compiler
 /// knows both, because they are used in the inner loop. Counted batches come back unmerged: the next call, or the caller, merges
 /// them with the others. All others come back as one batch at most.
 pub fn seeds_counted<const THREE: bool, const COUNT: bool>(
@@ -694,6 +741,8 @@ impl Work {
             return;
         }
         let others = if across == 0 { 0 } else { first };
+        let (all, own) = (size as u64, first as u64);
+        self.effort.mates += if across == 0 { all * (all - 1) / 2 } else { own * (all - own) };
         for half in &mut self.halves {
             // Seven spare entries, because folds are compared in groups of eight.
             if half.len() < size + 7 {
@@ -746,8 +795,6 @@ impl Work {
             }
         }
         if COUNT {
-            let compared = if across == 0 { size * (size - 1) / 2 } else { first * (size - first) };
-            self.effort.mates += compared as u64;
             self.effort.close += close as u64;
             self.effort.seeds += seeds as u64;
         }

@@ -14,6 +14,12 @@
 - `dedup --numbers-alike` counts every number as the same word, as datatrove does for FineWeb.
 - In the library: `vast::vast_groups` and `vast::Links`, `encode::text_shingles_with`, and the fields `groups_path`,
   `groups_from` and `numbers_alike` of `dedup::DedupConfig`.
+- `alike`, `vast`, `pairs` and `dedup` print how many pairs were possible, how many comparisons of summaries they made
+  (`compared`) and how many of all bits (`checked`). In the library, `alike_into` and `cross_into` return these as
+  `seeds::Counts`, and `join_counted`, `alike_wide_counted` and `alike_file_counted` are new.
+- [Which part of all pairs is compared](docs/benchmarks.md#which-part-of-all-pairs-is-compared), measured on three
+  collections, and [what is new here, and what is not](docs/prior-art.md).
+- The exact comparison in `bench/` runs on any processor, not only on ARM, and the benchmarks build without macOS.
 
 ### Changed
 
@@ -27,6 +33,14 @@
   embeddings. 125,000 proteins at a bit similarity of 0.143 take 233 billion cycles, from 557, and 30,000 rows of signs
   at 0.5 take 25, from 282. Elsewhere the pairs are the same, for up to about 1% more instructions. `alike::cross` and
   `vast` do not do this.
+
+- The README called all possible pairs "compared". It now gives the possible pairs and the comparisons made.
+
+### Fixed
+
+- `fastscan dedup --against` compared the records within each file too, and then threw those pairs away. It now compares
+  only records of different files. 200,000 training records against 30,106 benchmark questions at a similarity of 0.5
+  take 24 s of processor time, from 90 s, and at the usual 0.8 2.7 s, from 3.4 s. The pairs are the same.
 
 ## 0.6.0 (2026-12-26)
 

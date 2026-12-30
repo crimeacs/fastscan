@@ -1,7 +1,9 @@
 #!/bin/bash
 # data.sh : builds the evaluation data in ~/.cache/fastscan from public files. It downloads 54 MB of
 # waveforms from Stanford's FAST repository, makes the fingerprints, and compares all pairs
-# exactly. Takes about ten minutes. Needs macOS on Apple silicon, like the judge.
+# exactly. Takes about ten minutes. The truth files can be made on any system; the reference at the end and the
+# score of the judge need macOS on Apple silicon, because they count cycles. Elsewhere, run `judge` itself for the
+# recall: target/release/examples/judge ~/.cache/fastscan CDY 1
 set -euo pipefail
 home=$(cd "$(dirname "$0")/.." && pwd); data=$HOME/.cache/fastscan; commit=f4d5e39
 mkdir -p "$data/sac"; cd "$data"

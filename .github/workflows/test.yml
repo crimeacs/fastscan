@@ -37,6 +37,9 @@ jobs:
       - run: cargo +stable clippy --all-targets --locked -- -D warnings
       # The judge and the benchmark use the library too.
       - run: cargo +stable check --release --examples --manifest-path eval/Cargo.toml
+      # The exact comparison that recall is measured against must work on other processors as well.
+      - run: cargo +stable test --release --examples --manifest-path bench/Cargo.toml
+      - run: cargo +stable check --release --manifest-path bench/scale/Cargo.toml
       - run: python3 .github/check_versions.py
 
   python:

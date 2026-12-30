@@ -6,7 +6,7 @@
 //! similarity (bridges), finds what the tables missed.
 
 use crate::par;
-use crate::seeds::{Seeds, starts};
+use crate::seeds::{Seeds, Tally, starts};
 use crate::simd::{Fold, prefetch, shared};
 
 /// Pairs to read ahead of the one at work.
@@ -92,6 +92,11 @@ struct Job<'a> {
 
 /// Every pair `i + near <= j` with enough shared bits that seeds lead to, once each.
 pub fn grow(rows: &[[u8; 256]], folds: &[Fold], seeds: &[Seeds], rule: Rule, threads: usize) -> Vec<Vec<(u32, u32, u32)>> {
+    grow_counted(rows, folds, seeds, rule, threads, &Tally::default())
+}
+
+/// `grow`, which adds its comparisons to `tally`.
+pub(crate) fn grow_counted(rows: &[[u8; 256]], folds: &[Fold], seeds: &[Seeds], rule: Rule, threads: usize, tally: &Tally) -> Vec<Vec<(u32, u32, u32)>> {
     let span = span(rows.len());
     let state = || (Tiles { places: Vec::new(), bits: 0, size: 0 }, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     par::jobs(rows.len().div_ceil(span), threads, state, |(known, pairs, next, joined, tiles, out), part| {
@@ -100,12 +105,16 @@ pub fn grow(rows: &[[u8; 256]], folds: &[Fold], seeds: &[Seeds], rule: Rule, thr
         out.clear();
         job.collect(seeds.iter().map(|table| table.span(part)), known, joined, tiles);
         job.list(tiles, next);
+        let (mut compared, mut checked) = (0, 0);
         while !next.is_empty() {
+            checked += next.len() as u64;
             job.read(next, out);
             job.steps(next, known, joined, tiles);
             job.list(tiles, pairs);
+            compared += pairs.len() as u64;
             job.sift(pairs, next);
         }
+        tally.add(compared, checked);
         out.to_vec()
     })
 }

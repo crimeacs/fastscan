@@ -8,6 +8,7 @@ use crate::json::{self, Field};
 use crate::par;
 use crate::vast;
 use std::sync::Mutex;
+use crate::seeds::Counts;
 use std::borrow::Cow;
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -84,6 +85,10 @@ pub struct DedupSummary {
     pub removed_docs: usize,
     /// Similar pairs found. Where groups were searched, the number of records removed.
     pub duplicate_pairs: usize,
+    /// All pairs that could have been compared.
+    pub possible_pairs: u64,
+    /// Comparisons of fingerprints. The texts of a pair are compared after that.
+    pub counts: Counts,
     /// Records that were kept without a comparison, because they lack the column.
     pub missing_docs: usize,
     /// Records that were kept without a comparison, because they are not valid JSON.
@@ -161,7 +166,7 @@ impl Compare {
     /// and not for pairs: two records that are in one group already are not compared again, so that
     /// thousands of near copies do not cost millions of comparisons. With `verify`, no two records are
     /// linked before their texts are compared. `scratch` is a directory for temporary files.
-    fn groups<'a>(&self, rows: &[u8], scratch: &Path, text: impl Fn(usize) -> Cow<'a, str> + Sync) -> std::io::Result<Vec<u32>> {
+    fn groups<'a>(&self, rows: &[u8], scratch: &Path, text: impl Fn(usize) -> Cow<'a, str> + Sync) -> std::io::Result<(Vec<u32>, Counts)> {
         let count = rows.len() / 256;
         let p = vast::Params { least: self.least(), recall: 0.98, threads: self.threads, memory: 4 << 30 };
         // An estimate comes from 128 places that agree with a chance of (1 + 15 J) / 16. From `sure` on,
@@ -171,7 +176,7 @@ impl Compare {
         let least = self.threshold - 1e-6;
         let links = vast::Links::new(count);
         let doubt = Mutex::new(Vec::new());
-        vast::vast_groups(rows, Some(scratch), &p, &links, |i, j, bits| {
+        let stats = vast::vast_groups(rows, Some(scratch), &p, &links, |i, j, bits| {
             let estimate = oph_estimated_jaccard(bits) as f64;
             if !self.verify {
                 return estimate >= self.threshold - ESTIMATE_SLACK;
@@ -202,7 +207,7 @@ impl Compare {
             });
             similar.into_iter().flatten().for_each(|(i, j)| links.link(i, j));
         }
-        Ok((0..count as u32).map(|record| links.find(record)).collect())
+        Ok(((0..count as u32).map(|record| links.find(record)).collect(), Counts { compared: stats.met, checked: stats.checked }))
     }
 
     /// Of each group of `first`, which chains of similar pairs made, keeps a record unless it resembles an
@@ -438,8 +443,10 @@ pub fn run_dedup(cfg: &DedupConfig) -> Result<DedupSummary, String> {
         return Err("--groups lists groups within one file, and cannot be used with --against".into());
     }
     let mut first = Vec::new();
+    let counts;
     let (drop, pairs) = if let (Some(others), Some(other_rows)) = (&others, &other_rows) {
-        let found = alike::cross(&rows, other_rows, compare.least(), compare.threads);
+        let mut found = Vec::new();
+        counts = alike::cross_into(&rows, other_rows, compare.least(), compare.threads, |i, j, similarity| found.push((i, j, similarity)));
         let pairs = compare.check(found, |i| own.text(i), |i| others.text(i));
         let mut drop = vec![false; count];
         pairs.iter().for_each(|pair| drop[pair.0 as usize] = true);
@@ -448,13 +455,14 @@ pub fn run_dedup(cfg: &DedupConfig) -> Result<DedupSummary, String> {
         // Temporary files go next to the result, because the directory for them may be small.
         let beside = cfg.output_path.as_deref().filter(|&path| path != "-").and_then(|path| Path::new(path).parent()).filter(|path| !path.as_os_str().is_empty());
         let scratch = beside.map_or_else(std::env::temp_dir, Path::to_path_buf);
-        first = compare.groups(&rows, &scratch, |i| own.text(i)).map_err(|error| format!("cannot search with temporary files in {}: {error}", scratch.display()))?;
+        (first, counts) = compare.groups(&rows, &scratch, |i| own.text(i)).map_err(|error| format!("cannot search with temporary files in {}: {error}", scratch.display()))?;
         if !cfg.chain {
             first = compare.fit(&rows, &first, |i| own.text(i));
         }
         (first.iter().enumerate().map(|(i, &first)| first != i as u32).collect(), Vec::new())
     } else {
-        let found = alike::alike(&rows, compare.least(), compare.threads);
+        let mut found = Vec::new();
+        counts = alike::alike_into(&rows, compare.least(), compare.threads, |i, j, similarity| found.push((i, j, similarity)));
         let pairs = compare.check(found, |i| own.text(i), |i| own.text(i));
         first = if cfg.chain { firsts(count, &pairs) } else { fitted(count, &pairs) };
         (first.iter().enumerate().map(|(i, &first)| first != i as u32).collect(), pairs)
@@ -487,6 +495,8 @@ pub fn run_dedup(cfg: &DedupConfig) -> Result<DedupSummary, String> {
         kept_docs: count - removed,
         removed_docs: removed,
         duplicate_pairs: if pairs.is_empty() { removed } else { pairs.len() },
+        possible_pairs: other_rows.as_ref().map_or(cli::all_pairs(count as u64, 1), |others| (count * (others.len() / 256)) as u64),
+        counts,
         missing_docs: own.missing,
         invalid_docs: own.invalid,
         encode_ms,
@@ -601,12 +611,15 @@ pub fn run_cli(args: &[String]) {
         }
     }
     let line = format!(
-        "docs={} kept={} removed={} ({:.2}%) pairs={} encode_ms={:.1} search_ms={:.1} total_ms={:.1}",
+        "docs={} kept={} removed={} ({:.2}%) pairs={} possible={} compared={} checked={} encode_ms={:.1} search_ms={:.1} total_ms={:.1}",
         sum.total_docs,
         sum.kept_docs,
         sum.removed_docs,
         100.0 * sum.removed_docs as f64 / sum.total_docs.max(1) as f64,
         sum.duplicate_pairs,
+        sum.possible_pairs,
+        sum.counts.compared,
+        sum.counts.checked,
         sum.encode_ms,
         sum.search_ms,
         sum.total_ms

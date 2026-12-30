@@ -10,6 +10,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let n = |i: usize| a[i].parse::<usize>().unwrap();
     match a[1].as_str() {
+        #[cfg(target_arch = "aarch64")]
         "calibrate" => {
             let m = mark();
             // 1e9 dependent adds: exactly one cycle each.
