@@ -67,13 +67,47 @@ pub fn oph_text(text: &str, ngram: usize) -> [u8; 256] {
 
 /// Produces sorted, deduplicated 64-bit shingle hashes for `text` (also used for `--verify` exact Jaccard).
 pub fn text_shingles(text: &str, ngram: usize) -> Vec<u64> {
+    text_shingles_with(text, ngram, false)
+}
+
+/// [`text_shingles`], where with `numbers_alike` every number counts as the same word: `3.5`, `1,200` and `7`
+/// are equal, and so are `page12` and `page3`. Pages that differ only in a date, a price or a count are then
+/// equal texts, as in datatrove, with which FineWeb was made.
+pub fn text_shingles_with(text: &str, ngram: usize, numbers_alike: bool) -> Vec<u64> {
+    // Dispatch once per document so the ordinary byte loop needs no number checks.
+    if numbers_alike {
+        shingles_impl::<true>(text, ngram)
+    } else {
+        shingles_impl::<false>(text, ngram)
+    }
+}
+
+fn shingles_impl<const NUMBERS_ALIKE: bool>(text: &str, ngram: usize) -> Vec<u64> {
     let ngram = ngram.clamp(1, 16);
     let bytes = text.as_bytes();
     let mut words: Vec<u64> = Vec::with_capacity(bytes.len() / 5 + 4);
     let mut cur: u64 = 0xcbf2_9ce4_8422_2325;
     let mut in_word = false;
+    let mut at = 0;
 
-    for &b in bytes {
+    while at < bytes.len() {
+        let b = bytes[at];
+        at += 1;
+        if NUMBERS_ALIKE && b.is_ascii_digit() {
+            // The digits, and one point or comma if digits follow it.
+            while at < bytes.len() && bytes[at].is_ascii_digit() {
+                at += 1;
+            }
+            if at + 1 < bytes.len() && matches!(bytes[at], b'.' | b',') && bytes[at + 1].is_ascii_digit() {
+                at += 1;
+                while at < bytes.len() && bytes[at].is_ascii_digit() {
+                    at += 1;
+                }
+            }
+            cur = (cur ^ b'0' as u64).wrapping_mul(0x0100_0000_01b3);
+            in_word = true;
+            continue;
+        }
         let lower = b.to_ascii_lowercase();
         if lower.is_ascii_alphanumeric() || lower >= 0x80 {
             cur = (cur ^ (lower as u64)).wrapping_mul(0x0100_0000_01b3);

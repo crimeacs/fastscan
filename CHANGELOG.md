@@ -2,8 +2,26 @@
 
 ## Unreleased
 
+### Added
+
+- `fastscan dedup` takes files larger than memory: from a gigabyte on, a file is mapped and not read, and 256 bytes are
+  kept per record.
+- From a million records on, `dedup` searches for groups and not for all pairs. Two records that are in one group
+  already are not compared again, so a group of thousands of near copies no longer has millions of pairs. On 12.7
+  million web pages the search took 288 billion cycles instead of 2,075 billion and no temporary files instead of over
+  200 GB, with the same groups. With `--clusters`, which lists every pair, it searches for pairs as before.
+- `dedup --groups FILE` lists each removed record with the record that stays in its place.
+- `dedup --numbers-alike` counts every number as the same word, as datatrove does for FineWeb.
+- In the library: `vast::vast_groups` and `vast::Links`, `encode::text_shingles_with`, and the fields `groups_path`,
+  `groups_from` and `numbers_alike` of `dedup::DedupConfig`.
+
 ### Changed
 
+- `dedup` removes a record only if it resembles an earlier record that stays. Until now it removed every record that a
+  chain of similar pairs linked to an earlier one, also when the two ends of the chain were not similar. On 59,075 web
+  pages at 0.75, 484 of the 2,896 removed pages had no page left at 0.75 or more; now 2 of 2,746 have none, for the same
+  work. `--chain` gives the old rule. `dedup::dedup_texts` follows the new rule, and `DedupConfig` has the
+  field `chain`.
 - `fastscan alike` and `alike::alike` compare all pairs where their first 8 tables show that this costs less than the
   other tables, and then miss none. This is so at low limits, and for rows that all have much in common, such as signs of
   embeddings. 125,000 proteins at a bit similarity of 0.143 take 233 billion cycles, from 557, and 30,000 rows of signs

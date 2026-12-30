@@ -32,6 +32,50 @@ Version 0.2.0 trusted the fingerprints unless told to `--verify`. On the million
 which 3,684 have no chain of pairs at the threshold to an earlier record. `--estimate` still does this, and takes about
 0.3 s less.
 
+## Web pages
+
+`fastscan dedup --ngram 5 --threshold 0.75 --numbers-alike` against the near-duplicate removal of FineWeb and FineWeb2:
+MinHash over groups of five words, 14 bands of 8 hashes, pages with one equal band linked without a comparison, one page
+kept per chain. Apple M5 Max, 26 December 2026, with much other work on the computer, which is why the work is given in
+instructions and cycles of all threads: instructions repeat between runs, cycles moved by up to a factor of two.
+
+English pages of 50 words or more from 100 random files of the Common Crawl of April 2024, 1,268,555 pages, 10 GB.
+The truth is the exact similarity of 4,995 random pages with every other page. A copy is a page at 0.75 or more.
+
+| Program | Instructions, billions | Cycles, billions | Pages removed | Pages with a copy that are grouped | Grouped pages without a copy |
+|---|---:|---:|---:|---:|---:|
+| datatrove 0.11.0, as for FineWeb | 162,179 | 42,310 | 13.7% | 99.0% | 31.5% |
+| The same method in Rust | 3,736 | 742 | 13.7% | 98.9% | 31.9% |
+| `fastscan dedup --estimate` | 1,196 | 340 to 580 | 10.0% | 97.0% | 9.3% |
+| `fastscan dedup` | 1,657 | 577 | 9.3% | 99.7% | 0.3% |
+
+Most of datatrove's work is splitting words in Python. Of fastscan's, nine tenths is reading the texts and making the
+fingerprints; the search for groups is a twentieth. The pages that `--estimate` groups without a copy all have a page
+between 0.60 and 0.75. On 59,075 pages whose main text was taken with trafilatura, as for FineWeb, MinHash grouped 13.7%
+without a copy, and the checked search none.
+
+With 12.7 million such pages, MinHash with 14 bands of 8 removed 28.8% and fingerprints alone 21.2%. The largest group of
+MinHash had 28,292 pages, which were 11,145 groups by fingerprints. A search for all pairs at this size found 158 million,
+took 2,075 billion cycles and wrote over 200 GB of temporary files; the search for groups took 288 billion and wrote none,
+for the same groups.
+
+These tables were measured with one page kept per chain of similar pairs, which is now `--chain`. A chain can join pages
+that are not similar: on the 59,075 pages, 484 of the 2,896 pages it removed had no page left at 0.75 or more. By default
+`dedup` now removes a page only if a page that stays is that similar. It removes 2,746, of which 2 have no such page,
+for 36.1 billion instructions against 36.0. This rule was not measured on millions of pages.
+
+FineWeb sample-10BT, 14,868,862 pages in one file of 46.6 GB, which were deduplicated once already, within each crawl:
+
+| | Instructions, billions | Cycles, billions | Time | Memory | Removed |
+|---|---:|---:|---:|---:|---:|
+| `fastscan dedup` | 6,768 | 4,470 | 385 s | 12.5 GB | 77,994 (0.52%) |
+| `fastscan dedup --estimate` | 6,543 | 4,652 | 504 s | 16.9 GB | 82,459 (0.55%) |
+
+The file is larger than the memory of the computer, and two thirds of the processor time went to the system for reading
+it. The author of fastdedup reports 36 min 44 s and 23 GB on a server with 16 processors for the same pages, with groups
+of three characters at 0.8, no comparison of texts, and 105,044 removed, so the two results are not the same task.
+`bench/webdedup` has the output of these runs and the scripts that made the pages from the crawl.
+
 ## Up to two billion rows
 
 `fastscan vast` at a similarity of 0.8, with 14 to 16 threads on an Apple M5 Max with 36 GB of memory and other work.
