@@ -294,15 +294,26 @@ struct Orders(Vec<Places>);
 
 impl Orders {
     fn new(count: usize) -> Self {
-        let mut places = vec![Places([0; GROUP]); 2048 * count.div_ceil(GROUP)];
+        Self::of(count, |_| true)
+    }
+
+    /// Those of the first `count` orders that `keep` names, one after the other.
+    fn of(count: usize, keep: impl Fn(usize) -> bool) -> Self {
+        let kept = (0..count).filter(|&k| keep(k)).count();
+        let mut places = vec![Places([0; GROUP]); 2048 * kept.div_ceil(GROUP)];
         let mut order: Vec<u16> = (0..2048).collect();
+        let mut at = 0;
         for k in 0..count {
             for last in (1..2048usize).rev() {
                 order.swap(last, (mix64((k * 2048 + last) as u64 ^ 0x5bd1_e995_7b7d_159d) % (last as u64 + 1)) as usize);
             }
-            for (bit, &place) in order.iter().enumerate() {
-                places[k / GROUP * 2048 + bit].0[k % GROUP] = place;
+            if !keep(k) {
+                continue;
             }
+            for (bit, &place) in order.iter().enumerate() {
+                places[at / GROUP * 2048 + bit].0[at % GROUP] = place;
+            }
+            at += 1;
         }
         Orders(places)
     }
@@ -428,12 +439,57 @@ pub fn vast_file(path: &Path, scratch: &Path, p: &Params, see: impl FnMut(u64, u
     let file = File::open(path)?;
     disk::uncached(&file);
     let count = file.metadata()?.len() / 256;
-    search(&Rows::File(file, count), Some(scratch), p, see)
+    search(&Rows::File(file, count), Some(scratch), p, None, see)
 }
 
 /// Like [`vast_file`], for rows in memory. The entries stay in memory as well.
 pub fn vast(rows: &[u8], p: &Params, see: impl FnMut(u64, u64, f32) + Send) -> Stats {
-    search(&Rows::Memory(rows.as_chunks().0), None, p, see).expect("no files are used")
+    search(&Rows::Memory(rows.as_chunks().0), None, p, None, see).expect("no files are used")
+}
+
+/// Groups of rows that chains of similar pairs link, for many threads at once.
+pub struct Links(Vec<std::sync::atomic::AtomicU32>);
+
+impl Links {
+    pub fn new(rows: usize) -> Self {
+        Self((0..rows as u32).map(std::sync::atomic::AtomicU32::new).collect())
+    }
+
+    /// The smallest row of the group of `row`, once no thread links any more.
+    pub fn find(&self, mut row: u32) -> u32 {
+        loop {
+            let above = self.0[row as usize].load(Ordering::Relaxed);
+            if above == row {
+                return row;
+            }
+            let next = self.0[above as usize].load(Ordering::Relaxed);
+            self.0[row as usize].store(next, Ordering::Relaxed);
+            row = next;
+        }
+    }
+
+    pub fn link(&self, i: u32, j: u32) {
+        loop {
+            let (a, b) = (self.find(i), self.find(j));
+            if a == b || self.0[a.max(b) as usize].compare_exchange(a.max(b), a.min(b), Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+                return;
+            }
+        }
+    }
+}
+
+/// The groups, and what decides whether a similar pair links its rows.
+type Group<'a> = (&'a Links, &'a (dyn Fn(u64, u64, f32) -> bool + Sync));
+
+/// Like [`vast`], for groups instead of pairs: rows that a chain of similar pairs links end up in one group
+/// of `links`. A pair whose rows are in one group already is not compared, so a group of thousands of
+/// near copies costs far fewer than all its pairs. `judge` sees each similar pair that was compared, from
+/// any thread, and says whether it links the two rows.
+///
+/// The rows stay in memory. With `scratch`, the entries of step 1 go to a file there once they exceed
+/// [`Params::memory`]: 16 bytes per row and table.
+pub fn vast_groups(rows: &[u8], scratch: Option<&Path>, p: &Params, links: &Links, judge: impl Fn(u64, u64, f32) -> bool + Sync) -> io::Result<Stats> {
+    search(&Rows::Memory(rows.as_chunks().0), scratch, p, Some((links, &judge)), |_, _, _| ())
 }
 
 fn scratch_file(directory: &Path, name: &str) -> io::Result<(File, std::path::PathBuf)> {
@@ -454,7 +510,7 @@ impl Drop for Remove {
     }
 }
 
-fn search(rows: &Rows, scratch: Option<&Path>, p: &Params, see: impl FnMut(u64, u64, f32) + Send) -> io::Result<Stats> {
+fn search(rows: &Rows, scratch: Option<&Path>, p: &Params, group: Option<Group>, see: impl FnMut(u64, u64, f32) + Send) -> io::Result<Stats> {
     assert!(p.least > 0.0 && p.least <= 1.0 && p.recall > 0.0 && p.recall < 1.0);
     let count = rows.len();
     assert!(count < 1 << NUMBER);
@@ -471,9 +527,16 @@ fn search(rows: &Rows, scratch: Option<&Path>, p: &Params, see: impl FnMut(u64, 
     // Step 1: entries by table and key.
     let split = (count as usize / PART).next_power_of_two().min(1 << 12);
     let mut remove = Remove(Vec::new());
-    let mut open = |name| -> io::Result<Option<File>> {
+    // A search for groups compares in step 2, table by table. So with a scratch directory it takes only
+    // as many tables at a time as put four times `memory` of entries there.
+    let batch = match (&group, rows, scratch) {
+        (Some(_), Rows::Memory(_), Some(_)) => ((p.memory.saturating_mul(4) / (count * size_of::<Entry>() as u64)) as usize).clamp(1, tables),
+        _ => tables,
+    };
+    let sketches: Vec<AtomicU64> = if batch < tables { (0..count).map(|_| AtomicU64::new(0)).collect() } else { Vec::new() };
+    let mut open = |name: &str| -> io::Result<Option<File>> {
         match scratch {
-            Some(directory) if count * tables as u64 * size_of::<Entry>() as u64 > p.memory => {
+            Some(directory) if count * batch as u64 * size_of::<Entry>() as u64 > p.memory => {
                 let (file, path) = scratch_file(directory, name)?;
                 remove.0.push(path);
                 Ok(Some(file))
@@ -481,84 +544,111 @@ fn search(rows: &Rows, scratch: Option<&Path>, p: &Params, see: impl FnMut(u64, 
             _ => Ok(None),
         }
     };
-    let entries = Store::new(tables * split, open("entries")?);
-    let orders = Orders::new(tables * length + SKETCH);
-    struct Scan<'a> {
-        hold: Hold<'a>,
-        rows: Vec<Row>,
-        smallest: Vec<u16>,
-        bits: [u16; 2048],
-    }
-    let scan = |state: &mut Scan, block: usize| -> io::Result<()> {
-        let first = block as u64 * BLOCK as u64;
-        let size = (count - first).min(BLOCK as u64) as usize;
-        rows.read(first, &mut state.rows[..size])?;
-        for (k, row) in state.rows[..size].iter().enumerate() {
-            if !orders.smallest(row, &mut state.bits, &mut state.smallest) {
-                continue;
-            }
-            let (keys, rest) = state.smallest.split_at(tables * length);
-            let sketch = sketch(rest);
-            for (table, own) in keys.chunks_exact(length).enumerate() {
-                let key = key(own, table);
-                let part = table * split + (key >> 32) as usize % split;
-                state.hold.add(part, [key << NUMBER | (first + k as u64), sketch])?;
-            }
-        }
-        Ok(())
-    };
-    each(count.div_ceil(BLOCK as u64) as usize, p.threads,
-        || Scan { hold: Hold::new(&entries), rows: vec![[0; 256]; BLOCK], smallest: orders.room(), bits: [0; 2048] },
-        scan, |state| state.hold.flush())?;
-    drop(orders);
-    stats.secs[1] = lap();
-
-    // Step 2: pairs with equal keys and similar sketches, by the number of the first row.
     let shift = (count as usize).next_power_of_two().ilog2().saturating_sub(10);
     let similar = Store::new((count >> shift) as usize + 1, open("pairs")?);
     let most = limit(p.least);
     let (met, largest, alike) = (AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0));
-    #[derive(Default)]
-    struct Meet {
-        entries: Vec<Entry>,
-        other: Vec<Entry>,
-        sketches: Vec<u64>,
-        close: Vec<[u32; 2]>,
-    }
-    let meet = |(own, hold): &mut (Meet, Hold), part: usize| -> io::Result<()> {
-        entries.take(part, &mut own.entries)?;
-        sort(&mut own.entries, &mut own.other);
-        own.sketches.clear();
-        own.sketches.extend(own.entries.iter().map(|entry| entry[1]));
-        let (mut sum, mut top, mut kept, mut first) = (0, 0, 0, 0);
-        for run in own.entries.chunk_by(|a, b| a[0] >> NUMBER == b[0] >> NUMBER) {
-            let sketches = &own.sketches[first..first + run.len()];
-            first += run.len();
-            sum += run.len() as u64 * (run.len() as u64 - 1) / 2;
-            top = top.max(run.len() as u64);
-            for a in 0..run.len() {
-                close(sketches, a, most, &mut own.close);
-                kept += own.close.len() as u64;
-                for &[a, b] in &own.close {
-                    let number = |k: u32| run[k as usize][0] & ((1 << NUMBER) - 1);
-                    let (i, j) = (number(a).min(number(b)), number(a).max(number(b)));
-                    hold.add((i >> shift) as usize, [i, j])?;
+    let (checked, found) = (AtomicU64::new(0), AtomicU64::new(0));
+    for (round, from) in (0..tables).step_by(batch).enumerate() {
+        let here = batch.min(tables - from);
+        let entries = Store::new(here * split, open(&format!("entries{round}"))?);
+        // The orders of the sketch are needed once: later rounds take the sketches of the first.
+        let orders = Orders::of(tables * length + SKETCH, |k| (from * length..(from + here) * length).contains(&k) || (round == 0 && k >= tables * length));
+        struct Scan<'a> {
+            hold: Hold<'a>,
+            rows: Vec<Row>,
+            smallest: Vec<u16>,
+            bits: [u16; 2048],
+        }
+        let scan = |state: &mut Scan, block: usize| -> io::Result<()> {
+            let first = block as u64 * BLOCK as u64;
+            let size = (count - first).min(BLOCK as u64) as usize;
+            rows.read(first, &mut state.rows[..size])?;
+            for (k, row) in state.rows[..size].iter().enumerate() {
+                if !orders.smallest(row, &mut state.bits, &mut state.smallest) {
+                    continue;
+                }
+                let (keys, rest) = state.smallest.split_at(here * length);
+                let number = (first + k as u64) as usize;
+                let sketch = match (round, sketches.is_empty()) {
+                    (0, true) => sketch(rest),
+                    (0, false) => {
+                        let sketch = sketch(rest);
+                        sketches[number].store(sketch, Ordering::Relaxed);
+                        sketch
+                    }
+                    _ => sketches[number].load(Ordering::Relaxed),
+                };
+                for (table, own) in keys.chunks_exact(length).enumerate() {
+                    let key = key(own, from + table);
+                    let part = table * split + (key >> 32) as usize % split;
+                    state.hold.add(part, [key << NUMBER | (first + k as u64), sketch])?;
                 }
             }
+            Ok(())
+        };
+        each(count.div_ceil(BLOCK as u64) as usize, p.threads,
+            || Scan { hold: Hold::new(&entries), rows: vec![[0; 256]; BLOCK], smallest: orders.room(), bits: [0; 2048] },
+            scan, |state| state.hold.flush())?;
+        drop(orders);
+        stats.secs[1] += lap();
+
+        // Step 2: pairs with equal keys and similar sketches, by the number of the first row.
+        #[derive(Default)]
+        struct Meet {
+            entries: Vec<Entry>,
+            other: Vec<Entry>,
+            sketches: Vec<u64>,
+            close: Vec<[u32; 2]>,
         }
-        met.fetch_add(sum, Ordering::Relaxed);
-        alike.fetch_add(kept, Ordering::Relaxed);
-        largest.fetch_max(top, Ordering::Relaxed);
-        Ok(())
-    };
-    each(entries.parts.len(), p.threads, || (Meet::default(), Hold::new(&similar)), meet, |(_, hold)| hold.flush())?;
-    stats.written = entries.file.as_ref().map_or(0, |_| entries.end.load(Ordering::Relaxed));
-    drop(entries);
+        let meet = |(own, hold): &mut (Meet, Hold), part: usize| -> io::Result<()> {
+            entries.take(part, &mut own.entries)?;
+            sort(&mut own.entries, &mut own.other);
+            own.sketches.clear();
+            own.sketches.extend(own.entries.iter().map(|entry| entry[1]));
+            let (mut sum, mut top, mut kept, mut first, mut tried, mut hits) = (0, 0, 0, 0, 0u64, 0u64);
+            for run in own.entries.chunk_by(|a, b| a[0] >> NUMBER == b[0] >> NUMBER) {
+                let sketches = &own.sketches[first..first + run.len()];
+                first += run.len();
+                sum += run.len() as u64 * (run.len() as u64 - 1) / 2;
+                top = top.max(run.len() as u64);
+                for a in 0..run.len() {
+                    close(sketches, a, most, &mut own.close);
+                    kept += own.close.len() as u64;
+                    for &[a, b] in &own.close {
+                        let number = |k: u32| run[k as usize][0] & ((1 << NUMBER) - 1);
+                        let (i, j) = (number(a).min(number(b)), number(a).max(number(b)));
+                        if let (Some((links, judge)), Rows::Memory(all)) = (group, rows) {
+                            if links.find(i as u32) != links.find(j as u32) {
+                                tried += 1;
+                                if let Some(similarity) = compare(&all[i as usize], &all[j as usize], p.least) {
+                                    hits += 1;
+                                    if judge(i, j, similarity) {
+                                        links.link(i as u32, j as u32);
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+                        hold.add((i >> shift) as usize, [i, j])?;
+                    }
+                }
+            }
+            met.fetch_add(sum, Ordering::Relaxed);
+            alike.fetch_add(kept, Ordering::Relaxed);
+            checked.fetch_add(tried, Ordering::Relaxed);
+            found.fetch_add(hits, Ordering::Relaxed);
+            largest.fetch_max(top, Ordering::Relaxed);
+            Ok(())
+        };
+        each(entries.parts.len(), p.threads, || (Meet::default(), Hold::new(&similar)), meet, |(_, hold)| hold.flush())?;
+        stats.written += entries.file.as_ref().map_or(0, |_| entries.end.load(Ordering::Relaxed));
+        drop(entries);
+        stats.secs[2] += lap();
+    }
     (stats.met, stats.alike, stats.largest) = (met.into_inner(), alike.into_inner(), largest.into_inner());
-    stats.secs[2] = lap();
 
     // Step 3: compare in full.
-    let (checked, found) = (AtomicU64::new(0), AtomicU64::new(0));
     let see = Mutex::new(see);
     let tell = |out: &mut Vec<(u64, u64, f32)>| {
         found.fetch_add(out.len() as u64, Ordering::Relaxed);
@@ -792,6 +882,26 @@ mod tests {
         }
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir(&directory).expect("scratch files are removed");
+    }
+
+    #[test]
+    fn groups_are_those_of_the_pairs() {
+        let rows = rows(6000);
+        for (least, memory) in [(0.6, 0), (0.7, 72_000), (0.8, 4 << 30)] {
+            let p = Params { least, recall: 0.98, threads: 4, memory };
+            let by_pairs = Links::new(rows.len());
+            let all = vast(rows.as_flattened(), &p, |i, j, _| by_pairs.link(i as u32, j as u32));
+            let by_groups = Links::new(rows.len());
+            let compared = vast_groups(rows.as_flattened(), Some(&std::env::temp_dir()), &p, &by_groups, |_, _, similarity| {
+                assert!(similarity as f64 >= least - 1e-6);
+                true
+            })
+            .unwrap();
+            assert!((0..rows.len() as u32).all(|row| by_pairs.find(row) == by_groups.find(row)));
+            // A pair in one group already is not compared, and each comparison that holds joins two groups.
+            let joined = (0..rows.len() as u32).filter(|&row| by_groups.find(row) != row).count() as u64;
+            assert!(compared.pairs >= joined && compared.pairs < all.pairs, "{} links, {} pairs, {joined} rows joined", compared.pairs, all.pairs);
+        }
     }
 
     #[test]

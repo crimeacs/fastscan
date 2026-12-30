@@ -827,6 +827,15 @@ pub(crate) mod tile_view {
 
     impl TileView {
         pub fn open_range(file: &File, byte_offset: u64, len: usize) -> io::Result<Self> {
+            Self::open(file, byte_offset, len, true)
+        }
+
+        /// A whole file that is read at any place, by many threads.
+        pub fn whole(file: &File, len: usize) -> io::Result<Self> {
+            Self::open(file, 0, len, false)
+        }
+
+        fn open(file: &File, byte_offset: u64, len: usize, in_order: bool) -> io::Result<Self> {
             if len == 0 {
                 return Ok(Self { ptr: std::ptr::NonNull::dangling().as_ptr(), len: 0 });
             }
@@ -836,7 +845,9 @@ pub(crate) mod tile_view {
             if ptr as isize == -1 {
                 return Err(io::Error::last_os_error());
             }
-            unsafe { madvise(ptr, len, MADV_SEQUENTIAL) };
+            if in_order {
+                unsafe { madvise(ptr, len, MADV_SEQUENTIAL) };
+            }
             Ok(Self { ptr, len })
         }
 
@@ -877,6 +888,10 @@ pub(crate) mod tile_view {
                 reader.read_exact(&mut buf)?;
             }
             Ok(Self { buf })
+        }
+
+        pub fn whole(file: &File, len: usize) -> io::Result<Self> {
+            Self::open_range(file, 0, len)
         }
 
         pub fn as_slice(&self) -> &[u8] {

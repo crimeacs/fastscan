@@ -145,7 +145,22 @@ fastscan pmdm-lint issue_bundle.xml --format json
 
 Takes JSON Lines, or plain text with one text per line. The similarity is the share of common groups of three words,
 so it finds copies and small edits, and not the same meaning in other words. It compares the texts of every pair
-before it removes anything. Records that it cannot read are kept as they are, and counted.
+before it removes anything, and removes a record only if a record that stays is that similar: a chain of small
+changes from one page to a different one removes nothing more (`--chain` does). Records that it cannot read are kept
+as they are, and counted.
+
+A file can be larger than memory: from a gigabyte on it is read where it lies, and 256 bytes per record are kept. From
+a million records on, `dedup` searches for groups instead of pairs, so that ten thousand copies of one page do not cost
+fifty million comparisons. `--groups FILE` lists each removed record with the record that stays in its place.
+
+```sh
+# Web pages as FineWeb counts them: groups of five words, 0.75, all numbers as one word.
+fastscan dedup pages.jsonl clean.jsonl --ngram 5 --threshold 0.75 --numbers-alike
+```
+
+On 1.27 million pages of Common Crawl this found 99.7% of the pages that have a copy, and 0.3% of the pages it grouped
+had none, where MinHash with 14 bands of 8, as used for FineWeb, grouped 31% without one
+([numbers](docs/benchmarks.md#web-pages)).
 
 ```python
 import fastscan
