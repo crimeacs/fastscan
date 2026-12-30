@@ -274,6 +274,11 @@ So a reported pair is always right by the measure used, and a small part of the 
 - **To find texts with the same meaning** in other words, use embeddings.
 - **To find a known signal** in a recording, matched filtering is more sensitive.
 - **If nearly everything is similar** to everything else, the result itself is too large. Raise the threshold.
+- **To divide a recording into its parts**, such as speakers, sleep stages or kinds of sound, use a tool made for that kind.
+  fastscan has no command for it, and scripts around its fingerprints were level with or ahead of the leading tool in 6 of 13
+  kinds ([measured](docs/benchmarks.md#sorting-a-recording-into-its-parts)).
+- **For pairs that share little**, at a similarity of about 0.1, compare all pairs exactly: `alike` missed a quarter to a
+  half of them ([measured](docs/benchmarks.md#loose-similarity)).
 
 ## Development
 
