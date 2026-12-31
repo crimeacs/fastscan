@@ -18,7 +18,7 @@
   <a href="#from-rust">Rust</a> ·
   <a href="#how-fast">Speed</a> ·
   <a href="#exact-fingerprint-join">Exact join</a> ·
-  <a href="#how-it-works">How it works</a>
+  <a href="#how-it-works">Watch the search</a>
 </p>
 
 **Find near duplicates across a whole collection.** Fastscan finds pairs of similar code blocks, records,
@@ -275,6 +275,10 @@ Can you find **every** similar pair without checking all 4.2 trillion combinatio
 at Jaccard ≥ 0.8, the [research build](bench/exact80/README.md) selects several disjoint groups of set bits.
 Even at the threshold, two matching rows cannot differ enough to break every group. One must survive.
 
+![Exact join animation. A has ten set bits. B lacks two, so at least one of three disjoint keys survives. A scans earlier rows of size eight or more. Eight shared bits out of ten qualify.](docs/assets/exact-join.svg)
+
+[View the 25-second loop at full size](docs/assets/exact-join.svg) · [Read the proof](bench/exact80/README.md#why-it-is-exact)
+
 The key speedup was to sort row IDs **once** by their number of set bits. Every posting list inherits that
 order, so each query scans only earlier rows of a compatible size. On 2,897,819 ChEMBL 37 fingerprints this
 eliminated **361 million posting visits** while producing byte-identical pairs.
@@ -292,12 +296,17 @@ Seven randomized blocks after warmup, six threads, Apple M5 Max. The timer inclu
 checking and sorting the pairs, and removing duplicates. The input is already in memory. The 9 s CLI
 measurement above includes file I/O and uses a different search method.
 
-[Run the experiment](bench/exact80/README.md) · [Proof and limits](bench/exact80/README.md#why-it-is-exact) ·
+[Run the experiment](bench/exact80/README.md) ·
 [Wins and losses across 121 inputs](bench/exact80/results/SCORECARD.md)
 
 ## How it works
 
-The released commands use a different candidate selection rule from the exact experiment.
+Watch `alike` search a large collection. The blue slot in each lane is the first hit. Two rows can have
+different fingerprints and still land in the same bucket.
+
+![Animation of the released search. Five first hits give A and B the same ranks. A short summary screens the pair before the full comparison. Some matching pairs can be missed.](docs/assets/rank-search.svg)
+
+[View the 20-second loop at full size](docs/assets/rank-search.svg) · [Compare with the exact join](#exact-fingerprint-join)
 
 1. **Every item becomes 2,048 bits.** Similar items share many of the bits that are set.
 2. **Likely pairs meet in tables.** A lane is a short random list of bits, and a row's rank in it is the place of its
