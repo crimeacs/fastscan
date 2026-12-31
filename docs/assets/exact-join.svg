@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="540" viewBox="0 0 1080 540" role="img" aria-labelledby="title desc">
+  <title id="title">How the exact join finds a pair at Jaccard 0.8</title>
+  <desc id="desc">A has ten set bits. B lacks bits 3 and 21. At least one of three disjoint keys survives. The list for 31, 42, 55 is sorted by size. A scans only earlier rows with at least eight set bits. B shares eight out of ten and qualifies. On ChEMBL ordering saved 361 million posting visits.</desc>
+  <style>
+    text{font:500 25px Inter,Arial,sans-serif;fill:#fcefe0}
+    .label{font:600 19px Menlo,Consolas,monospace;letter-spacing:1px;fill:#d8c2b4}
+    .title{font:bold 40px Inter,Arial,sans-serif;letter-spacing:-1px}
+    .numbers{font:600 30px Menlo,Consolas,monospace;text-anchor:middle}
+    .blue{fill:#8fdbfa}.orange{fill:#ff935e}.muted{fill:#cfb9ab}
+    .scene{opacity:0;animation:show 25s linear infinite}
+    .first{opacity:1}.second{animation-delay:5s}.third{animation-delay:10s}
+    .fourth{animation-delay:15s}.fifth{animation-delay:20s}
+    @keyframes show{0%,18.5%{opacity:1}20%,98.5%{opacity:0}100%{opacity:1}}
+    .outline{fill:none;stroke:#8fdbfa;stroke-width:3}
+    .draw{stroke-dasharray:700;animation:trace 25s ease-out infinite}
+    @keyframes trace{0%{stroke-dashoffset:700}9%,100%{stroke-dashoffset:0}}
+    .strike{animation:mark 25s ease-out infinite}
+    @keyframes mark{0%,20%{opacity:0}24%,100%{opacity:1}}
+    .winner{animation:drop 25s ease-in-out infinite}
+    @keyframes drop{0%,24%{transform:translateY(0)}30%,100%{transform:translateY(90px)}}
+    .discard{animation:fade 25s ease-in-out infinite}
+    @keyframes fade{0%,44%{opacity:1}49%,100%{opacity:.23}}
+    .slice{animation:trim 25s ease-in-out infinite;transform-origin:540px 0}
+    @keyframes trim{0%,44%{transform:scaleX(4)}49%,100%{transform:scaleX(1)}}
+    .bar{transform-origin:54px 0;animation:shrink 25s ease-in-out infinite}
+    @keyframes shrink{0%,82%{transform:scaleX(1)}89%,100%{transform:scaleX(.78347)}}
+    .progress{animation:clock 25s linear infinite;transform-origin:0 0}
+    @keyframes clock{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}.progress{display:none}}
+  </style>
+  <defs>
+    <rect id="tile" x="-36" y="-33" width="72" height="66" rx="10" fill="#332521"/>
+    <g id="tiles">
+      <use xlink:href="#tile" x="169"/><use xlink:href="#tile" x="259"/>
+      <use xlink:href="#tile" x="349"/><use xlink:href="#tile" x="439"/>
+      <use xlink:href="#tile" x="529"/><use xlink:href="#tile" x="619"/>
+      <use xlink:href="#tile" x="709"/><use xlink:href="#tile" x="799"/>
+      <use xlink:href="#tile" x="889"/><use xlink:href="#tile" x="979"/>
+    </g>
+    <g id="rows">
+      <use xlink:href="#tiles" y="200"/><use xlink:href="#tiles" y="290"/>
+      <text class="numbers" x="78" y="210">A</text><text class="numbers" x="78" y="300">B</text>
+      <text class="numbers" x="169" y="210">2</text>
+      <text class="numbers" x="259" y="210">3</text>
+      <text class="numbers" x="349" y="210">7</text>
+      <text class="numbers" x="439" y="210">11</text>
+      <text class="numbers" x="529" y="210">16</text>
+      <text class="numbers" x="619" y="210">21</text>
+      <text class="numbers" x="709" y="210">26</text>
+      <text class="numbers" x="799" y="210">31</text>
+      <text class="numbers" x="889" y="210">42</text>
+      <text class="numbers" x="979" y="210">55</text>
+      <text class="numbers" x="169" y="300">2</text>
+      <text class="numbers" x="349" y="300">7</text>
+      <text class="numbers" x="439" y="300">11</text>
+      <text class="numbers" x="529" y="300">16</text>
+      <text class="numbers" x="709" y="300">26</text>
+      <text class="numbers" x="799" y="300">31</text>
+      <text class="numbers" x="889" y="300">42</text>
+      <text class="numbers" x="979" y="300">55</text>
+      <text class="numbers orange" x="259" y="300">–</text><text class="numbers orange" x="619" y="300">–</text>
+    </g>
+    <rect id="key" width="268" height="80" rx="14" class="outline"/>
+  </defs>
+  <rect width="1080" height="540" rx="22" fill="#170e0c"/>
+  <text x="54" y="49" class="label blue">FASTSCAN  /  EXACT JOIN</text>
+  <text x="1026" y="49" text-anchor="end" class="label">JACCARD ≥ 0.80</text>
+  <path stroke="#513a32" d="M54 387H1026"/>
+  <g class="scene first">
+    <text class="title" x="54" y="111">Choose three keys that don’t overlap</text>
+    <use xlink:href="#rows"/>
+    <g class="draw"><use xlink:href="#key" x="215" y="160"/><use xlink:href="#key" x="485" y="160"/><use xlink:href="#key" x="755" y="160"/></g>
+    <text x="54" y="436">Each number is the position of a set bit. A has ten. B has eight.</text>
+    <text x="54" y="478" class="muted">A key is a run of consecutive entries in this sorted list.</text>
+  </g>
+  <g class="scene second">
+    <text class="title" x="54" y="111">Two differences can break only two keys</text>
+    <use xlink:href="#rows"/>
+    <g class="strike" fill="none" stroke="#ff935e" stroke-width="3">
+      <path d="M231 226L287 174M591 226L647 174"/>
+      <rect x="755" y="160" width="268" height="80" rx="14" stroke="#8fdbfa"/>
+    </g>
+    <use xlink:href="#key" x="755" y="160" class="winner"/>
+    <text x="54" y="436">At 0.8, a match no larger than A can differ in at most two bits.</text>
+    <text x="54" y="478" class="blue">B lacks 3 and 21. The key 31 · 42 · 55 survives intact.</text>
+  </g>
+  <g class="scene third">
+    <text class="title" x="54" y="111">Scan only the sizes that can match</text>
+    <text x="54" y="169" class="muted">Rows containing <tspan class="blue">31 · 42 · 55</tspan>, ordered by number of set bits</text>
+    <rect x="424" y="214" width="232" height="94" rx="14" fill="#8fdbfa" opacity=".16" class="slice"/>
+    <g class="discard">
+      <text class="numbers" y="272" x="134 250 366">357</text>
+      <text class="numbers" y="272" x="821 839 937 955">1213</text>
+    </g>
+    <text class="numbers blue" x="482" y="272">8</text><text class="numbers blue" x="598" y="272">9</text>
+    <text class="numbers orange" x="714" y="272">10</text>
+    <text class="label blue" text-anchor="middle" x="482" y="348">B</text>
+    <text class="label orange" text-anchor="middle" x="714" y="348">A</text>
+    <text x="54" y="436">Seven shared bits out of ten would fall short. Start at eight.</text>
+    <text x="54" y="478" class="muted">Stop before A. Later rows get their own turn to look back.</text>
+  </g>
+  <g class="scene fourth">
+    <text class="title" x="54" y="111">Check the original fingerprints</text>
+    <use xlink:href="#rows"/>
+    <g fill="#8fdbfa" opacity=".17">
+      <rect x="133" y="167" width="72" height="156" rx="10"/>
+      <rect x="313" y="167" width="252" height="156" rx="10"/>
+      <rect x="673" y="167" width="342" height="156" rx="10"/>
+    </g>
+    <text x="54" y="436">Eight bits are set in both rows. Ten are set in either row.</text>
+    <text x="54" y="483" class="blue" style="font-size:31px;font-weight:bold">8 ÷ 10 = 0.80   ✓   Keep this pair once.</text>
+  </g>
+  <g class="scene fifth">
+    <text class="title" x="54" y="111">One sort saves 361 million list visits</text>
+    <text x="54" y="175" class="muted">Previous exact scan</text><text x="1026" y="175" text-anchor="end">1.666 billion</text>
+    <rect x="54" y="194" width="972" height="35" rx="7" fill="#bf7653"/>
+    <text x="54" y="291" class="blue">Ordered scan</text><text x="1026" y="291" text-anchor="end" class="blue">1.305 billion</text>
+    <rect x="54" y="310" width="972" height="35" rx="7" fill="#8fdbfa" class="bar"/>
+    <text x="54" y="436">ChEMBL 37   ·   13.5% fewer cycles   ·   21.2% fewer instructions</text>
+    <text x="54" y="478" class="muted">Both exact scans returned the same 4,499,495 pairs.</text>
+  </g>
+  <rect class="progress blue" x="0" y="532" width="1080" height="5"/>
+</svg>

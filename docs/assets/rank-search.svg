@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="540" viewBox="0 0 1080 540" role="img" aria-labelledby="title desc">
+  <title id="title">How Fastscan alike avoids comparing every pair in full</title>
+  <desc id="desc">In a sample table, rows A and B have the same five first-hit positions. Their rank sum is small, so they enter the same bucket. Rows in different buckets can meet in other tables. Fastscan screens candidates with short summaries, then checks the original fingerprints. This search can miss pairs.</desc>
+  <style>
+    text{font:500 25px Inter,Arial,sans-serif;fill:#fcefe0}
+    .label{font:600 19px Menlo,Consolas,monospace;letter-spacing:1px;fill:#d8c2b4}
+    .title{font:bold 40px Inter,Arial,sans-serif;letter-spacing:-1px}
+    .rank{font:600 31px Menlo,Consolas,monospace;text-anchor:middle}
+    .blue{fill:#8fdbfa}.orange{fill:#ff935e}.muted{fill:#cfb9ab}
+    .scene{opacity:0;animation:show 20s linear infinite}
+    .first{opacity:1}.second{animation-delay:5s}.third{animation-delay:10s}.fourth{animation-delay:15s}
+    @keyframes show{0%,23%{opacity:1}25%,98%{opacity:0}100%{opacity:1}}
+    .sweep{animation:sweep 20s linear infinite}
+    @keyframes sweep{0%{transform:translateX(0);opacity:0}2%{opacity:1}15%{opacity:1;transform:translateX(147px)}16%,100%{opacity:0;transform:translateX(147px)}}
+    .hit{animation:light 20s ease infinite}
+    @keyframes light{0%,3%{fill:#fcefe0}5%,100%{fill:#8fdbfa}}
+    .key{animation:reveal 20s ease-out infinite}
+    @keyframes reveal{0%,12%{opacity:0;transform:translateY(-15px)}16%,100%{opacity:1;transform:translateY(0)}}
+    .match{animation:move 20s ease-in-out infinite}
+    @keyframes move{0%,27%{transform:translateX(0)}34%,100%{transform:translateX(470px)}}
+    .arrow{animation:arrow 20s ease both infinite}
+    @keyframes arrow{0%,54%{stroke-dashoffset:140}63%,100%{stroke-dashoffset:0}}
+    .count{animation:rise 20s ease-out infinite}
+    @keyframes rise{0%,75%{opacity:0;transform:translateY(20px)}79%,100%{opacity:1;transform:translateY(0)}}
+    .progress{animation:clock 20s linear infinite}
+    @keyframes clock{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}.progress,.sweep{display:none}.hit{fill:#8fdbfa}}
+  </style>
+  <defs>
+    <rect id="bit" width="19" height="28" rx="4"/>
+    <g id="lane" fill="#47342d">
+      <use xlink:href="#bit"/><use xlink:href="#bit" x="26"/><use xlink:href="#bit" x="52"/>
+      <use xlink:href="#bit" x="78"/><use xlink:href="#bit" x="104"/><use xlink:href="#bit" x="130"/>
+    </g>
+    <g id="lanes">
+      <use xlink:href="#lane" x="151"/><use xlink:href="#lane" x="331"/><use xlink:href="#lane" x="511"/>
+      <use xlink:href="#lane" x="691"/><use xlink:href="#lane" x="871"/>
+      <g fill="#fcefe0">
+        <use xlink:href="#bit" x="177" class="hit"/>
+        <use xlink:href="#bit" x="383" class="hit" style="animation-delay:.45s"/>
+        <use xlink:href="#bit" x="537" class="hit"/>
+        <use xlink:href="#bit" x="769" class="hit" style="animation-delay:.9s"/>
+        <use xlink:href="#bit" x="871" class="hit" style="animation-delay:-.45s"/>
+      </g>
+    </g>
+    <g id="signature">
+      <rect width="348" height="58" rx="12" fill="#26363b"/>
+      <text x="174" y="40" class="rank blue">1  2  1  3  0</text>
+    </g>
+    <path id="arrow" class="arrow" d="M0 0H106M89 -15L106 0L89 15" stroke="#8fdbfa" stroke-width="4" stroke-dasharray="140" fill="none"/>
+  </defs>
+  <rect width="1080" height="540" rx="22" fill="#170e0c"/>
+  <text x="54" y="49" class="label blue">FASTSCAN  /  ALIKE</text>
+  <text x="1026" y="49" text-anchor="end" class="label">APPROXIMATE SEARCH</text>
+  <path stroke="#513a32" d="M54 387H1026"/>
+  <g class="scene first">
+    <text class="title" x="54" y="111">Find the first set bit in each lane</text>
+    <text class="rank" x="77" y="207">A</text><text class="rank" x="77" y="277">B</text>
+    <use xlink:href="#lanes" y="180"/><use xlink:href="#lanes" y="250"/>
+    <g fill="#d4bba8">
+      <use xlink:href="#bit" x="255" y="180"/><use xlink:href="#bit" x="229" y="250"/>
+      <use xlink:href="#bit" x="461" y="180"/><use xlink:href="#bit" x="461" y="250"/>
+      <use xlink:href="#bit" x="641" y="180"/><use xlink:href="#bit" x="615" y="250"/>
+      <use xlink:href="#bit" x="821" y="180"/><use xlink:href="#bit" x="821" y="250"/>
+      <use xlink:href="#bit" x="923" y="180"/><use xlink:href="#bit" x="923" y="250"/>
+    </g>
+    <path class="sweep" d="M150 164v130M330 164v130M510 164v130M690 164v130M870 164v130" stroke="#ff935e" stroke-width="3"/>
+    <g class="key">
+      <text class="label" x="54" y="344">RANK</text>
+      <text class="rank blue" x="225 405 585 765 945" y="345">12130</text>
+    </g>
+    <text x="54" y="436">One table samples five short lists of bit positions called lanes.</text>
+    <text x="54" y="478" class="muted">Count empty slots before the first hit in each lane, starting at zero.</text>
+  </g>
+  <g class="scene second">
+    <text class="title" x="54" y="111">Group rows with matching ranks</text>
+    <rect x="584" y="142" width="406" height="150" rx="19" fill="none" stroke="#8fdbfa" stroke-width="2" stroke-dasharray="6 6"/>
+    <text class="label blue" text-anchor="middle" x="787" y="334">SAME BUCKET</text>
+    <g class="match">
+      <text class="rank" x="85" y="196">A</text><use xlink:href="#signature" x="143" y="156"/>
+      <text class="rank" x="85" y="263">B</text><use xlink:href="#signature" x="143" y="223"/>
+    </g>
+    <text class="rank" x="85" y="338">C</text>
+    <text class="rank orange" x="317" y="338">3  2  1  3  0</text>
+    <text x="54" y="436">A and B share all five ranks. Their sum is 7, below the cutoff of 31.</text>
+    <text x="54" y="478" class="muted">C differs on the first rank. It can still meet A or B in another table.</text>
+  </g>
+  <g class="scene third">
+    <text class="title" x="54" y="111">Save the full check for likely matches</text>
+    <g text-anchor="middle">
+      <text x="170" y="196" class="label">IN A BUCKET</text>
+      <text x="540" y="196" class="label">SHORT SUMMARY</text>
+      <text x="910" y="196" class="label">ORIGINAL BITS</text>
+      <text x="170" y="284" class="title blue">A + B</text>
+      <text x="540" y="284" class="title">512 bits</text>
+      <text x="910" y="284" class="title blue">2,048 bits</text>
+      <text x="540" y="337" class="muted">Screen the pair</text>
+      <text x="910" y="337" class="muted">Measure overlap</text>
+    </g>
+    <use xlink:href="#arrow" x="299" y="269"/><use xlink:href="#arrow" x="671" y="269" style="animation-delay:1s"/>
+    <text x="54" y="436">The summary filters out many pairs before a full comparison.</text>
+    <text x="54" y="478" class="muted">More tables give pairs more chances to meet. Some pairs never do.</text>
+  </g>
+  <g class="scene fourth">
+    <text class="title" x="54" y="111">How much work does that save?</text>
+    <g class="count"><text class="title" x="54" y="202">4.2 trillion</text><text class="muted" x="406" y="199">possible pairs</text></g>
+    <g class="count" style="animation-delay:.65s"><text class="title" x="54" y="270">21.7 billion</text><text class="muted" x="406" y="267">summary comparisons, including repeats</text></g>
+    <g class="count" style="animation-delay:1.3s"><text class="title blue" x="54" y="338">4.96 million</text><text class="blue" x="406" y="335">full fingerprint comparisons</text></g>
+    <text x="54" y="436">ChEMBL 37   ·   2.9 million molecules   ·   Jaccard threshold 0.8</text>
+    <text x="54" y="478" class="muted">The released search found 4,493,675 pairs. It can miss matches.</text>
+  </g>
+  <rect class="progress blue" x="0" y="532" width="1080" height="5"/>
+</svg>
