@@ -42,7 +42,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         pairs = Path(directory) / "pairs.bin"
         for block in range(8):
-            for method in rng.sample(list(times), 2):
+            for method in rng.sample(list(times), len(times)):
                 executable = BIN / (method + ("1" if args.serial else ""))
                 run = subprocess.run([executable, args.rows, pairs], text=True,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -57,6 +57,8 @@ def main():
                     times[method].append(float(seconds))
                 pairs.unlink()
     for name, trials in times.items():
+        if len(trials) != 7:
+            raise RuntimeError(f"expected seven timed runs for {name}, got {len(trials)}")
         print(f"{name} median {statistics.median(trials):.6f} s", file=sys.stderr)
 
 
