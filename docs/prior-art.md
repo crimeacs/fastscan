@@ -28,7 +28,18 @@ search and not a thorough one. It belongs to the family of locality-sensitive fi
 rule and how cheap it is to test 64 rows at once, not the idea of taking only some rows. If you know an earlier use,
 please open an issue.
 
-## Not shown
+## Exact self-join at Jaccard 0.8
+
+The [research build](../bench/exact80/README.md) uses disjoint windows of sorted set bits.
+Choosing inexpensive disjoint probes has precedents in [pivotal prefix filtering](https://dbgroup.cs.tsinghua.edu.cn/ligl/papers/sigmod2014-pivotal.pdf).
+[Partition joins](https://www.vldb.org/pvldb/vol9/p360-deng.pdf) also guarantee a shared part.
+[Length-ordered posting lists](https://www.vldb.org/pvldb/vol9/p636-mann.pdf) are established practice.
+
+Here the target indexes every needed window. The query chooses disjoint windows by estimated posting cost.
+One stable row order survives parallel emission and radix scatter, removing the need to sort individual lists.
+The measured gain is for this combination in Fastscan. We make no claim to have invented length filtering.
+
+## Limits of the released rank filter
 
 - **There is no proof of recall.** The number of tables is a constant over the fifth power of the similarity, and the
   constants (`TABLES`, `FIRST`, `SPREAD`, `SEED_SLACK` and others) were chosen by measurement. The recall in

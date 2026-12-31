@@ -17,14 +17,24 @@
   <a href="#recordings-and-molecules">Recordings and molecules</a> ·
   <a href="#from-rust">Rust</a> ·
   <a href="#how-fast">Speed</a> ·
+  <a href="#exact-fingerprint-join">Exact join</a> ·
   <a href="#how-it-works">How it works</a>
 </p>
 
-**Finds everything that occurs twice.** Give it a codebase, a dataset, a list of molecules or a day of ground
-motion, and it finds nearly all similar pairs in seconds, without a query, a template or a model.
+**Find near duplicates across a whole collection.** Fastscan finds pairs of similar code blocks, records,
+molecules or moments in a recording. Give it the collection once. You do not need a query, a trained model or a GPU.
 
-Most searches need to know what to look for. When you can search everything against everything, you can find what
-nobody was looking for.
+A nearest-neighbor search starts with one paper. What if you want to know **which papers in PubMed share an abstract?**
+Fastscan searches the collection against itself. It uses compact fingerprints to choose pairs worth checking,
+then verifies them against all 2,048 bits. For code and text it also checks the underlying tokens or words.
+
+- **Use the [released CLI](#install)** for files, multiple similarity thresholds and large collections.
+  Candidate selection can miss matches. [Measured recall](docs/benchmarks.md) depends on the data.
+- **Use the [exact research build](#exact-fingerprint-join)** when every qualifying fingerprint pair matters
+  and the threshold is Jaccard 0.8. It found all **4,499,495** matching pairs in ChEMBL 37 in **1.389 s**
+  from fingerprints in memory on six CPU threads.
+
+The following measurements are for the released commands, including file I/O.
 
 | Searched | Possible pairs | Compared | Checked in full | Time | Found |
 |---|---:|---:|---:|---:|---|
@@ -259,7 +269,35 @@ later. `alike`, `vast`, `pairs` and `dedup` print them. On a busier day the mole
 [Benchmarks](docs/benchmarks.md) has cycles with their spread, recall, the comparisons with other methods, and
 [which part of all pairs is compared](docs/benchmarks.md#which-part-of-all-pairs-is-compared) as a collection grows.
 
+## Exact fingerprint join
+
+Can you find **every** similar pair without checking all 4.2 trillion combinations? For 2,048-bit fingerprints
+at Jaccard ≥ 0.8, the [research build](bench/exact80/README.md) selects several disjoint groups of set bits.
+Even at the threshold, two matching rows cannot differ enough to break every group. One must survive.
+
+The key speedup was to sort row IDs **once** by their number of set bits. Every posting list inherits that
+order, so each query scans only earlier rows of a compatible size. On 2,897,819 ChEMBL 37 fingerprints this
+eliminated **361 million posting visits** while producing byte-identical pairs.
+
+| Exact join | Billion cycles | Billion instructions | Median seconds |
+|---|---:|---:|---:|
+| Fastscan, ordered lists | **27.78** | **56.83** | **1.389** |
+| Fastscan, previous list scan | 32.09 | 72.15 | 1.599 |
+| Local partition join, factor 1.25 | 35.85 | 95.72 | 1.918 |
+
+Ordered lists used **13.5% fewer cycles and 21.2% fewer instructions** than the previous scan. Against the
+local partition join they used 22.5% fewer cycles at a small memory cost (2.27 vs 2.21 GiB peak RSS).
+
+Seven randomized blocks after warmup, six threads, Apple M5 Max. The timer includes building the index,
+checking and sorting the pairs, and removing duplicates. The input is already in memory. The 9 s CLI
+measurement above includes file I/O and uses a different search method.
+
+[Run the experiment](bench/exact80/README.md) · [Proof and limits](bench/exact80/README.md#why-it-is-exact) ·
+[Wins and losses across 121 inputs](bench/exact80/results/SCORECARD.md)
+
 ## How it works
+
+The released commands use a different candidate selection rule from the exact experiment.
 
 1. **Every item becomes 2,048 bits.** Similar items share many of the bits that are set.
 2. **Likely pairs meet in tables.** A lane is a short random list of bits, and a row's rank in it is the place of its
