@@ -1,5 +1,8 @@
 # Benchmarks
 
+For the exact 0.8 fingerprint experiment, see the [matched CPU comparison and reproduction steps](../bench/exact80/README.md).
+The CLI measurements below include separate recall and file-processing costs.
+
 "Possible" pairs are all pairs, n(n - 1)/2: what a search without an index would compare. fastscan does not compare
 them all. "Compared" counts comparisons of the short summaries of two rows, again each time a pair meets in another
 table, and "checked" counts comparisons of all 2,048 bits. `alike`, `vast`, `pairs` and `dedup` print all three.

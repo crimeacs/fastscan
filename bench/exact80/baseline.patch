@@ -1,0 +1,134 @@
+--- ordered
++++ baseline
+@@ -115,39 +115,6 @@
+         take[g * q + s] = true;
+     }
+ }
+-// Stable counting sort. Balance workers by token count rather than row count.
+-fn ordered_rows(sizes: &[usize]) -> (Vec<u32>, [usize; T + 1]) {
+-    let mut next = [0; 2049];
+-    for &size in sizes {
+-        next[size] += 1;
+-    }
+-    let mut total = 0;
+-    for count in &mut next {
+-        let start = total;
+-        total += *count;
+-        *count = start;
+-    }
+-    let mut ids = vec![0; sizes.len()];
+-    for (id, &size) in sizes.iter().enumerate() {
+-        ids[next[size]] = id as u32;
+-        next[size] += 1;
+-    }
+-
+-    let mut split = [0; T + 1];
+-    let work = sizes.iter().sum::<usize>();
+-    let mut done = 0;
+-    let mut at = 0;
+-    for worker in 1..T {
+-        while done < worker * work / T {
+-            done += sizes[ids[at] as usize];
+-            at += 1;
+-        }
+-        split[worker] = at;
+-    }
+-    split[T] = ids.len();
+-    (ids, split)
+-}
+-
+ fn join(rows: &[Row], mode: usize) -> (Vec<Pair>, usize, usize, usize) {
+     assert!(rows.len() <= MASK as usize);
+     let start = Instant::now();
+@@ -191,6 +158,7 @@
+     if profile {
+         eprintln!("elapsed through metadata {:?}", start.elapsed());
+     }
++    #[cfg(not(partition))]
+     let sketch = if mode == 1 {
+         let workers = if rows.len() < 200000 { 1 } else { T };
+         let mut tables = par::jobs(
+@@ -226,7 +194,9 @@
+     if profile {
+         eprintln!("elapsed through sketch {:?}", start.elapsed());
+     }
+-    let (ids, split) = ordered_rows(&sizes);
++    #[cfg(partition)]
++    let parts = partition(rows, &sizes);
++    #[cfg(not(partition))]
+     let parts = par::jobs(
+         T,
+         T,
+@@ -235,8 +205,7 @@
+             let mut lists: Vec<Vec<Entry>> = (0..B)
+                 .map(|_| Vec::with_capacity(rows.len() * 54 / T / B))
+                 .collect();
+-            for &id in &ids[split[p]..split[p + 1]] {
+-                let i = id as usize;
++            for i in p * rows.len() / T..(p + 1) * rows.len() / T {
+                 let m = sizes[i];
+                 if m == 0 {
+                     continue;
+@@ -338,24 +307,41 @@
+                     let (n, g) = meta[j];
+                     tmp.push(((n as u64) << 32 | other & 0xffffffff, g));
+                 }
+-                // Stable scatter preserves (population, original ID) in every list.
++                // For long lists both size bounds move monotonically in query order.
+                 let mut lo = 0;
+-                for (pos, &(a, f)) in tmp.iter().enumerate() {
++                let mut hi = 0;
++                if tmp.len() < 2 {
++                    continue;
++                }
++                if tmp.len() > 64 {
++                    tmp.sort_unstable_by_key(|x| x.0 >> 32);
++                }
++                for &(a, f) in &tmp {
+                     if a & (1 << 23) == 0 {
+                         continue;
+                     }
+                     let i = (a & MASK) as usize;
+                     let m = (a >> 32) as usize;
+-                    while (tmp[lo].0 >> 32) * 5 < 4 * m as u64 {
+-                        lo += 1;
+-                    }
+-                    let targets = &tmp[lo..pos];
++                    let targets = if tmp.len() > 64 {
++                        while (tmp[lo].0 >> 32) * 5 < 4 * m as u64 {
++                            lo += 1;
++                        }
++                        hi = hi.max(lo);
++                        while hi < tmp.len() && (tmp[hi].0 >> 32) <= m as u64 {
++                            hi += 1;
++                        }
++                        &tmp[lo..hi]
++                    } else {
++                        &tmp[..]
++                    };
+                     visits += targets.len();
+                     let mut check = |&(d, g): &(u64, u128)| {
+                         let n = (d >> 32) as usize;
+                         let j = (d & MASK) as usize;
+                         if ((f ^ g).count_ones() as usize * 9 <= m + n)
+-                            & (i != j)
++                            & (n <= m)
++                            & (5 * n >= 4 * m)
++                            & ((m != n) | (i > j))
+                             & ((d ^ a) & 0xff000000 == 0)
+                         {
+                             checks += 1;
+@@ -680,9 +666,12 @@
+     4.5 * pairs < 100_000_000.0 + 135.0 * bits
+ }
+ fn dispatch(rows: &[Row], mode: usize) -> (Vec<Pair>, usize, usize, usize) {
+-    if !cfg!(force_index) && scan_cost_wins(rows) {
++    if scan_cost_wins(rows) {
+         folded::<true>(rows)
+     } else {
+         join(rows, mode)
+     }
+ }
++
++#[cfg(partition)]
++include!("../../bench/exact80/partition.rs");
