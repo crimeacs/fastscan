@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.8.0 (2027-01-01)
+
+- New `fastscan exact IN.fps OUT.tsv`, Rust `fastscan::exact::pairs` and Python
+  `fastscan.exact_pairs` share one engine for all nonempty 2,048-bit pairs at binary
+  Tanimoto ≥ 0.8. Existing approximate interfaces keep their behavior.
+- Install `fastscan[exact]` for NumPy or `fastscan[rdkit]` for direct RDKit bit vectors.
+- [Reproduce the full ChEMBL benchmark](bench/exact80/README.md) from the public EBI archive,
+  with independent checks, randomized trials and an archived partition comparison.
+
 ## 0.7.0 (2027-01-01)
 
 The default deduplication rule changed. Use `--chain` to reproduce 0.6.0 grouping.

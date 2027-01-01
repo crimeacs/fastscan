@@ -38,7 +38,7 @@ def main():
     timer = ["/usr/bin/time", "-l"] if sys.platform == "darwin" else ["/usr/bin/time", "-f", "rss_kb %M"]
     if not args.serial:
         times["partition"] = []
-    writer = csv.writer(sys.stdout)
+    writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(["block", "method", "threads", "rows", "seconds", "pairs",
                      "cycles", "instructions", "performance_cycles", "peak_bytes", "load1"])
     with tempfile.TemporaryDirectory() as directory:

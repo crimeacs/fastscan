@@ -34,7 +34,7 @@ jobs:
           echo "VERSION=$(node -p 'require("./npm/package.json").version')" >> "$GITHUB_ENV"
       - name: PyPI binary wheel
         run: |
-          python -m pip install --only-binary=:all: "fastscan==$VERSION"
+          python -m pip install --only-binary=:all: "fastscan[exact]==$VERSION"
           python - <<'PY'
           import fastscan, json, os
           from importlib.metadata import version
@@ -43,6 +43,8 @@ jobs:
               texts = [json.loads(line)["text"] for line in f]
           kept, pairs = fastscan.dedup_texts(texts, threshold=0.8, ngram=3)
           assert kept == [0, 2] and len(pairs) == 1, (kept, pairs)
+          rows = b"".join(bytes([x]) + bytes(255) for x in [31, 0, 15])
+          assert fastscan.exact_pairs(rows).tolist() == [[0, 2]]
           PY
       - name: npm package and GitHub release binary
         if: success() || failure()
@@ -55,6 +57,8 @@ jobs:
           node-test/node_modules/.bin/fastscan-clones --version | grep -Fx "fastscan $VERSION"
           node-test/node_modules/.bin/fastscan-clones dedup examples/records.jsonl --output - > npm.jsonl
           python .github/check_records.py npm.jsonl
+          node-test/node_modules/.bin/fastscan-clones exact examples/tie.fps npm.tsv
+          python .github/check_records.py npm.tsv
       - name: Unix installer
         if: runner.os != 'Windows' && (success() || failure())
         run: |
@@ -68,3 +72,5 @@ jobs:
           rust-test/bin/fastscan --version | grep -Fx "fastscan $VERSION"
           rust-test/bin/fastscan dedup examples/records.jsonl --output - > rust.jsonl
           python .github/check_records.py rust.jsonl
+          rust-test/bin/fastscan exact examples/tie.fps rust.tsv
+          python .github/check_records.py rust.tsv

@@ -2,6 +2,43 @@
 
 Finds similar pairs among many texts, code files or binary fingerprints.
 
+## Exact binary Tanimoto search
+
+```sh
+python -m pip install "fastscan[rdkit]"
+```
+
+```python
+from rdkit import Chem
+from rdkit.Chem import rdFingerprintGenerator
+import fastscan
+
+generator = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+molecules = [Chem.MolFromSmiles(s) for s in ["CCO", "CCN", "OCC"]]
+fps = [generator.GetFingerprint(mol) for mol in molecules]
+pairs = fastscan.exact_pairs(fps, threads=6)
+print(pairs.tolist())  # [[0, 2]]
+```
+
+Already have fingerprints? Install `fastscan[exact]` and pass packed bytes or a NumPy
+`uint8` matrix of shape `(N, 256)`. The result is a read-only `uint32` array of shape
+`(matches, 2)`.
+
+The threshold is fixed at 0.8, inclusive. Empty rows never match. The output contains each
+unordered pair of original zero-based row indices once in ascending order, without self-pairs.
+Results are materialized in memory and can be quadratic. The maximum input size is 8,388,607 rows.
+
+```python
+import numpy as np
+import fastscan
+
+rows = np.zeros((3, 256), dtype=np.uint8)
+rows[:, 0] = [31, 0, 15]
+assert fastscan.exact_pairs(rows).tolist() == [[0, 2]]
+```
+
+## Approximate search
+
 ```python
 import fastscan
 

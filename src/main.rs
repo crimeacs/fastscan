@@ -73,7 +73,7 @@ fn mars_cache() -> String {
 
 /// Names, fingerprints and bytes per fingerprint of a chemfp FPS file, whose lines have a hexadecimal
 /// number, a tab and a name.
-fn read_fps(path: &str) -> (Vec<String>, Vec<u8>, usize) {
+fn read_fps(path: &str, strict_ids: bool) -> (Vec<String>, Vec<u8>, usize) {
     let text = cli::read(path);
     if text.starts_with(&[0x1f, 0x8b]) {
         fail(format_args!("{path} is packed; unpack it first, for example with gunzip"));
@@ -98,7 +98,11 @@ fn read_fps(path: &str) -> (Vec<String>, Vec<u8>, usize) {
         }
         let digit = |byte: u8| (byte as char).to_digit(16).unwrap_or_else(|| bad("not a hexadecimal number")) as u8;
         rows.extend(hex.as_chunks::<2>().0.iter().map(|&[high, low]| digit(high) << 4 | digit(low)));
-        names.push(String::from_utf8_lossy(fields.next().unwrap_or_default()).into_owned());
+        let id = fields.next().unwrap_or_default();
+        if strict_ids && (id.is_empty() || std::str::from_utf8(id).is_err() || id.contains(&b'\r')) {
+            bad("exact requires a nonempty UTF-8 identifier after the tab");
+        }
+        names.push(String::from_utf8_lossy(id).into_owned());
     }
     (names, rows, width.max(1))
 }
@@ -154,7 +158,7 @@ Columns without a header: zero-based row i, row j, FPS ID i, FPS ID j. Threads d
         }
     }
     let &[input, output] = files.as_slice() else { fail(HELP) };
-    let (ids, data, width) = read_fps(input);
+    let (ids, data, width) = read_fps(input, true);
     if !ids.is_empty() && width != 256 {
         fail("exact requires 2048-bit fingerprints (512 hex digits)");
     }
@@ -265,7 +269,7 @@ fn main() {
         (Some("alike"), 5 | 6) => {
             let least = real(4);
             cli::check_part(least, "the similarity");
-            let (names, rows, width) = read_fps(&args[2]);
+            let (names, rows, width) = read_fps(&args[2], false);
             let read = start.elapsed().as_secs_f64();
             let (mut found, counts) = alike::wide(&rows, width, least, early, threads(5));
             let searched = start.elapsed().as_secs_f64();
