@@ -45,7 +45,7 @@ The same inputs as `exact_pairs` work here. Memory scales with rows and matching
 pairs, so dense neighborhoods can still be expensive.
 The older `butina_cluster` supports other cutoffs and uses approximate search.
 
-### Other similarity searches
+### Packed input example
 
 ```python
 import numpy as np
