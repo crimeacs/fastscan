@@ -1,5 +1,11 @@
 name: Verify published installs
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      pack_npm:
+        description: Test a local npm tarball before publishing to npm
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -41,10 +47,14 @@ jobs:
       - name: npm package and GitHub release binary
         if: success() || failure()
         run: |
-          npm install --prefix node-test "fastscan-clones@$VERSION"
+          package="fastscan-clones@$VERSION"
+          if [[ "${{ inputs.pack_npm }}" == true ]]; then
+            package="./$(npm pack ./npm --silent)"
+          fi
+          npm install --prefix node-test "$package"
           node-test/node_modules/.bin/fastscan-clones --version | grep -Fx "fastscan $VERSION"
           node-test/node_modules/.bin/fastscan-clones dedup examples/records.jsonl --output - > npm.jsonl
-          diff <(sed -n '1p;3p' examples/records.jsonl) npm.jsonl
+          python .github/check_records.py npm.jsonl
       - name: Unix installer
         if: runner.os != 'Windows' && (success() || failure())
         run: |
@@ -57,4 +67,4 @@ jobs:
           cargo install --locked --root rust-test fastscan-cli --version "$VERSION"
           rust-test/bin/fastscan --version | grep -Fx "fastscan $VERSION"
           rust-test/bin/fastscan dedup examples/records.jsonl --output - > rust.jsonl
-          diff <(sed -n '1p;3p' examples/records.jsonl) rust.jsonl
+          python .github/check_records.py rust.jsonl
