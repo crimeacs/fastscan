@@ -1,0 +1,25 @@
+name: Share a result or blocker
+description: Tell us what worked on your data or where you got stuck.
+body:
+  - type: markdown
+    attributes:
+      value: This report is public. Omit private records, IDs, paths and credentials.
+  - type: textarea
+    id: task
+    attributes:
+      label: What did you try to do?
+      placeholder: I checked a molecular split before evaluating a model.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What changed, or what got in the way?
+      placeholder: Include the decision you made, any missed pairs or the first step that failed.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Setup and scale (optional)
+      description: Version, OS, approximate row count, comparison tool and non-sensitive summary counts.

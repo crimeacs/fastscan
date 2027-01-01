@@ -60,6 +60,8 @@ jobs:
       - if: matrix.python == '3.13'
         run: python -m pip install rdkit
       - run: python -m unittest discover -v python/tests
+      - if: matrix.python == '3.13'
+        run: python -m unittest discover -v examples/split-audit
 
   npm:
     runs-on: ubuntu-latest
