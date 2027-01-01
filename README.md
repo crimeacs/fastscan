@@ -24,17 +24,28 @@
 **Find near duplicates across a whole collection.** Fastscan finds pairs of similar code blocks, records,
 molecules or moments in a recording. Give it the collection once. You do not need a query, a trained model or a GPU.
 
-A nearest-neighbor search starts with one paper. What if you want to know **which papers in PubMed share an abstract?**
-Fastscan searches the collection against itself. It uses compact fingerprints to choose pairs worth checking,
-then verifies them against all 2,048 bits. For code and text it also checks the underlying tokens or words.
+## Where Fastscan leads
 
-- **Use the [released CLI](#install)** for files, multiple similarity thresholds and large collections.
-  Candidate selection can miss matches. [Measured recall](docs/benchmarks.md) depends on the data.
-- **Use the [exact research build](#exact-fingerprint-join)** when every qualifying fingerprint pair matters
-  and the threshold is Jaccard 0.8. It found all **4,499,495** matching pairs in ChEMBL 37 in **1.389 s**
-  from fingerprints in memory on six CPU threads.
+| Task | Fastscan | Public tools tested |
+|---|---|---|
+| [Exact join](bench/comparisons/README.md) · first 100,000 ChEMBL 37 fingerprints | **26.03 ms** for all 44,826 pairs | **8.06× faster** than PPJoin (209.73 ms). A later trial measured **10.25×** (39.64 vs 406.16 ms) |
+| [Protein clustering](docs/benchmarks.md#sixteen-million-proteins) · 16 million TrEMBL sequences | **2,135 billion cycles**, 93.2% of sampled true pairs clustered together | DIAMOND used **5.7×** the cycles (69.2% paired), MMseqs2 default **19.2×** (89.2%) |
+| [Web deduplication](docs/benchmarks.md#web-pages) · 1.27 million Common Crawl pages | **2 of 630** sampled grouped pages had no qualifying copy anywhere | **287 of 911** for DataTrove MinHash and **292 of 915** for Rust MinHash |
 
-The following measurements are for the released commands, including file I/O.
+All three tests ran on an Apple M5 Max. The exact join used six workers and seven timed blocks in memory per trial against adapted ssjoin methods.
+The protein test used one run per tool and a whole-length identity rule that favors Fastscan.
+The web test used chain grouping and scored 4,995 pages.
+
+### Which version should I use?
+
+- The [released CLI](#install) searches files at multiple thresholds. It checks candidate pairs against full
+  fingerprints, but candidate selection can [miss matches](docs/benchmarks.md).
+- The [standalone exact build](#exact-fingerprint-join) finds every qualifying 2,048-bit fingerprint pair at Jaccard ≥ 0.8.
+  It took **1.389 s** for all **4,499,495 pairs** on 2,897,819 ChEMBL 37 rows in memory.
+  [Later research prototypes](bench/comparisons/README.md#all-2897819-rows) reached **0.783 s** on the full set
+  and supplied the 100,000-row comparison above. These prototypes are separate from the downloadable build.
+
+The following historical command timings include file I/O. The comparison counts came from instrumented builds.
 
 | Searched | Possible pairs | Compared | Checked in full | Time | Found |
 |---|---:|---:|---:|---:|---|
@@ -66,14 +77,14 @@ what contamination of a sequenced genome looks like.
 
 **Bugs in code that was fixed only once.** Where a block has a near-copy, a difference between the two is often a
 fix that one of them never got. Reading such differences led to eight pull requests. The fix for
-[tmux](https://github.com/tmux/tmux/pull/6058) was accepted. The other seven are still open:
+[tmux](https://github.com/tmux/tmux/pull/6058) was accepted. The other seven reports went to
 [Redis](https://github.com/redis/redis/pull/16578), [Valkey](https://github.com/valkey-io/valkey/pull/6148),
 [LLVM](https://github.com/llvm/llvm-project/pull/255678), [OpenSSL](https://github.com/openssl/openssl/pull/34665),
 [Vim](https://github.com/vim/vim/pull/22389), [gunicorn](https://github.com/benoitc/gunicorn/pull/3863) and
 [nng](https://github.com/nanomsg/nng/pull/2461).
 
 **Earthquakes that repeat.** In 21 hours of ground motion from one station near the 1999 Hector Mine earthquake,
-2.8 billion possible pairs of moments, it finds the repeating ones in 0.03 seconds. [Try it](#recordings-and-molecules).
+2.8 billion possible pairs of moments, it finds the repeating ones in 0.04 seconds including I/O (0.03 seconds searching). [Try it](#recordings-and-molecules).
 
 ## Install
 
@@ -154,23 +165,22 @@ fastscan pmdm-lint issue_bundle.xml --format json
 ```
 
 Takes JSON Lines, or plain text with one text per line. The similarity is the share of common groups of three words,
-so it finds copies and small edits, and not the same meaning in other words. It compares the texts of every pair
-before it removes anything, and removes a record only if a record that stays is that similar: a chain of small
-changes from one page to a different one removes nothing more (`--chain` does). Records that it cannot read are kept
+so it finds copies and small edits, and not the same meaning in other words. The current source build checks candidates against the texts by default.
+It removes a record only if a sufficiently similar record stays. Version 0.6.0 instead groups chains of similar records. Records that it cannot read are kept
 as they are, and counted.
 
-A file can be larger than memory: from a gigabyte on it is read where it lies, and 256 bytes per record are kept. From
+The source build maps files from a gigabyte up and keeps a 256-byte fingerprint per record. From
 a million records on, `dedup` searches for groups instead of pairs, so that ten thousand copies of one page do not cost
 fifty million comparisons. `--groups FILE` lists each removed record with the record that stays in its place.
 
 ```sh
-# Web pages as FineWeb counts them: groups of five words, 0.75, all numbers as one word.
-fastscan dedup pages.jsonl clean.jsonl --ngram 5 --threshold 0.75 --numbers-alike
+# From a source build of main (these flags are newer than v0.6.0)
+fastscan dedup pages.jsonl clean.jsonl --ngram 5 --threshold 0.75 --numbers-alike --chain
 ```
 
-On 1.27 million pages of Common Crawl this found 99.7% of the pages that have a copy, and 0.3% of the pages it grouped
-had none, where MinHash with 14 bands of 8, as used for FineWeb, grouped 31% without one
-([numbers](docs/benchmarks.md#web-pages)).
+Among 630 sampled Common Crawl pages with a qualifying copy, Fastscan grouped **628** and DataTrove grouped **624**.
+This measures whether a page joined any group. A chain can leave a removed page without a close surviving copy.
+Omit `--chain` to require a similar retained page under the default policy. [Web results and limits](docs/benchmarks.md#web-pages)
 
 ```python
 import fastscan
@@ -221,8 +231,9 @@ Puts proteins that are at least 90% identical in clusters. Each line of `cluster
 member. Identity counts changed letters over the whole length of both proteins, so a fragment is not a member of the
 cluster of its whole protein, as it can be in other programs. `--identity` takes 0.9 to 1.
 
-On 16 million proteins of TrEMBL it took 5.7 times fewer cycles than DIAMOND and 19 times fewer than the default of
-MMseqs2, and found as many true pairs as the latter ([numbers](docs/benchmarks.md#sixteen-million-proteins)).
+On 16 million TrEMBL proteins, Fastscan used **82.5% fewer CPU cycles than DIAMOND** and **94.8% fewer
+than MMseqs2 Linclust 2**. The recall difference versus Linclust 2 was inconclusive
+([results and definitions](docs/benchmarks.md#sixteen-million-proteins)).
 
 Know its limits before you use it ([measured](docs/benchmarks.md#limits-of-the-protein-search)):
 
@@ -296,7 +307,7 @@ Seven randomized blocks after warmup, six threads, Apple M5 Max. The timer inclu
 checking and sorting the pairs, and removing duplicates. The input is already in memory. The 9 s CLI
 measurement above includes file I/O and uses a different search method.
 
-[Run the experiment](bench/exact80/README.md) ·
+[Compare with public tools](bench/comparisons/README.md) · [Run the experiment](bench/exact80/README.md) ·
 [Wins and losses across 121 inputs](bench/exact80/results/SCORECARD.md)
 
 ## How it works
@@ -329,8 +340,7 @@ not proven. Most of these ideas are older than fastscan: [what is new here, and 
 - **For a billion molecules**, nothing here is shown to work. The work and the result both grow too fast.
 - **If nearly everything is similar** to everything else, the result itself is too large. Raise the threshold.
 - **To divide a recording into its parts**, such as speakers, sleep stages or kinds of sound, use a tool made for that kind.
-  fastscan has no command for it, and scripts around its fingerprints were level with or ahead of the leading tool in 6 of 13
-  kinds ([measured](docs/benchmarks.md#sorting-a-recording-into-its-parts)).
+  Fastscan has no command for it. Experimental scripts received more tuning than the comparison tools ([measured](docs/benchmarks.md#sorting-a-recording-into-its-parts)).
 - **For pairs that share little**, at a similarity of about 0.1, compare all pairs exactly: `alike` missed a quarter to a
   half of them ([measured](docs/benchmarks.md#loose-similarity)).
 

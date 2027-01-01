@@ -1,6 +1,8 @@
 # Benchmarks
 
-For the exact 0.8 fingerprint experiment, see the [matched CPU comparison and reproduction steps](../bench/exact80/README.md).
+Start with the [exact comparison against four ssjoin methods](../bench/comparisons/README.md),
+[web deduplication](#web-pages) and [protein clustering](#sixteen-million-proteins).
+The [standalone exact join](../bench/exact80/README.md) has its own reproduction steps.
 The CLI measurements below include separate recall and file-processing costs.
 
 "Possible" pairs are all pairs, n(n - 1)/2: what a search without an index would compare. fastscan does not compare
@@ -96,7 +98,7 @@ which 3,684 have no chain of pairs at the threshold to an earlier record. `--est
 
 ## Web pages
 
-`fastscan dedup --ngram 5 --threshold 0.75 --numbers-alike` against the near-duplicate removal of FineWeb and FineWeb2:
+`fastscan dedup --ngram 5 --threshold 0.75 --numbers-alike --chain` against a FineWeb-style recipe using
 MinHash over groups of five words, 14 bands of 8 hashes, pages with one equal band linked without a comparison, one page
 kept per chain. Apple M5 Max, 26 December 2026, with much other work on the computer, which is why the work is given in
 instructions and cycles of all threads: instructions repeat between runs, cycles moved by up to a factor of two.
@@ -111,6 +113,16 @@ The truth is the exact similarity of 4,995 random pages with every other page. A
 | `fastscan dedup --estimate` | 1,196 | 340 to 580 | 10.0% | 97.0% | 9.3% |
 | `fastscan dedup` | 1,657 | 577 | 9.3% | 99.7% | 0.3% |
 
+Of the 630 sampled pages with a copy, Fastscan grouped 628, DataTrove 624 and Rust MinHash 623.
+The final column counts pages with **no qualifying match anywhere** among sampled pages assigned to
+a group of at least two. The counts were 2/630, 287/911 and 292/915 respectively. A page with a copy
+elsewhere can still be grouped incorrectly. Neither percentage measures pair recall or the fraction
+of removed pages that lost their last copy.
+
+Checked Fastscan used **55.6% fewer instructions** than Rust MinHash (1,657 vs 3,736 billion).
+DataTrove used 97.9× as many instructions as Fastscan. This includes tokenization and is a poor
+estimate of the difference between search algorithms.
+
 Most of datatrove's work is splitting words in Python. Of fastscan's, nine tenths is reading the texts and making the
 fingerprints; the search for groups is a twentieth. The pages that `--estimate` groups without a copy all have a page
 between 0.60 and 0.75. On 59,075 pages whose main text was taken with trafilatura, as for FineWeb, MinHash grouped 13.7%
@@ -121,10 +133,32 @@ MinHash had 28,292 pages, which were 11,145 groups by fingerprints. A search for
 took 2,075 billion cycles and wrote over 200 GB of temporary files; the search for groups took 288 billion and wrote none,
 for the same groups.
 
-These tables were measured with one page kept per chain of similar pairs, which is now `--chain`. A chain can join pages
+The Common Crawl results above kept one page per chain of similar pairs. Use `--chain` in a build from main. A chain can join pages
 that are not similar: on the 59,075 pages, 484 of the 2,896 pages it removed had no page left at 0.75 or more. By default
-`dedup` now removes a page only if a page that stays is that similar. It removes 2,746, of which 2 have no such page,
+the source build now removes a page only if a page that stays is that similar. It removes 2,746, of which 2 have no such page,
 for 36.1 billion instructions against 36.0. This rule was not measured on millions of pages.
+
+### More web tools on extracted text
+
+On the smaller set, 58,997 of 59,075 pages were scored against the collection, including 4,074
+with a qualifying copy. The prototype and reference both normalize numbers, favoring Fastscan.
+Results use each tool's grouping policy. The percentages use the same definitions as above.
+
+| Implementation | Pages with a copy grouped | Grouped without a copy | Billion instructions |
+|---|---:|---:|---:|
+| Fastscan checked prototype | 100.0% | 0.0% | 24 |
+| Fastscan estimate | 97.6% | 3.4% | 22 |
+| Rust MinHash 14 × 8 | 98.7% | 13.7% | 74 |
+| datasketch 2.1.0, 128 permutations, estimate check | 89.5% | 1.4% | 483 |
+| rensa 0.6.0, RMinHashDeduplicator | 91.2% | 2.2% | 156 |
+| fastdedup d2c4614, five words | 91.0% | 2.3% | 114 |
+| duplodocus 02cf2f7, nine uniseg tokens | 96.1% | 14.0% | 262 |
+
+Keeping numbers distinct in Fastscan against the same reference changed the scores to 99.2% and 5.1%.
+The prototype included encoding and joining. The datasketch run also scored unchecked candidates.
+Tokenization, defaults and language overhead differ. These results do not establish a training quality benefit.
+
+### Already deduplicated pages
 
 FineWeb sample-10BT, 14,868,862 pages in one file of 46.6 GB, which were deduplicated once already, within each crawl:
 
@@ -202,14 +236,16 @@ another sample, and what would count as a success was written down before this o
 | MMseqs2 `linclust`, version 1 | 12,990 | 16.8 GB | 63% | 52% |
 | MMseqs2 `linclust`, version 2, the default | 41,029 | 11.7 GB | 89% | 85% |
 
-- The true pairs are 1,881, from comparing 1,000 random proteins with all others by edit distance. The 4 points between
-  fastscan and the default of MMseqs2 are within chance (95% interval −2 to 10).
+- The true pairs are 1,881, from comparing 1,000 random proteins with all others by edit distance. Fastscan grouped 93.2%, DIAMOND 69.2%, Linclust 1 63.1% and Linclust 2 89.2%.
+  The 4.0-point lead over Linclust 2 is uncertain (95% interval −1.7 to +10.3 points).
 - A true pair has 90% identity over the whole length of both proteins, as fastscan counts it. The others ask for 90% in
   the aligned part and for 80% coverage, so this measure favours fastscan.
 - fastscan's cycles include reading the FASTA file and writing the names; making the databases of the others is left out.
   With the original names of TrEMBL instead of short numbers, fastscan took 2,386.
-- The lead shrinks with size. On the first sample it was 19 times against DIAMOND at 1 million proteins, 13 at 4 million
-  and 5.5 at 16 million. If this goes on, it ends somewhere above 100 million.
+- On the [development sample](https://github.com/crimeacs/fastscan/blob/64ddf1f20945d241de87114fe14a4a7929ba926a/bench/planetary/scaling/RESULTS.md),
+  DIAMOND used 22.7×, 14.0× and 5.6× the cycles of the banded implementation at 1, 4 and 16 million.
+  At 16 million, Linclust 2 used 17.6× the cycles. The table above uses a fresh sample.
+  No full TrEMBL clustering run establishes a crossover.
 
 ### Limits of the protein search
 
@@ -359,9 +395,22 @@ with them; settings frozen, scored once:
 
 The gain is 8.3 points (95% interval 6.2 to 10.7). Four in five repeats stay without a name.
 
+## Where other methods win
+
+- **Dense vectors.** Early speedups on centered FineWeb embeddings were withdrawn. Thresholds used
+  scored pairs and a rival evaluated pairs twice. With thresholds chosen on held-out data and raw
+  embeddings, a tuned sign-bit IVF join lost by at most 1.5× on FineWeb at cosine 0.90 and won on
+  Wikipedia and at 0.85. With SME2 it was faster by elapsed time on both collections at 0.90.
+- **Video.** At equal source recall on 288 queries over 506,564 frames, indexed signs used
+  62.27 billion instructions and 31.51 billion cycles versus 68.11 and 33.44 for Fastscan.
+  On 94 recuts, Fastscan used 12.9% fewer instructions but only 1.1% fewer cycles end to end.
+- **Exact joins.** [The full prototype comparison](../bench/comparisons/README.md) shows why
+  choosing between a scan and an index matters on smaller inputs.
+
 ## Comparisons of methods
 
-These are from the time of version 0.2.0, and were not repeated since. They compare **methods**: apart from FAISS, FAST
+These historical runs used version 0.2-era methods. Machines, output conventions and recall differ.
+These are comparisons of **methods**. Apart from FAISS, FAST
 and FPSim2, the others were written in C++ or Rust for the comparison, so the times say nothing about the products that
 use these methods. `bench/` has the programs for recordings and molecules.
 
@@ -371,6 +420,7 @@ use these methods. `bench/` has the programs for recordings and molecules.
 |---|---:|---:|
 | `fastscan pairs` | 0.6 (M1 Pro), 1.3 (M5 Max) | 99.4–99.9% |
 | [FAISS](https://github.com/facebookresearch/faiss) binary IVF | 20 | 99.5%, each twice |
+| FAISS exact binary search | 160 | 100% |
 | [FAST](https://github.com/stanford-futuredata/FAST), 100 tables, 2 votes | 98 | 90%; 4 of 5 reported pairs are below 0.4 |
 | [PPJoin](https://ssjoin.dbresearch.uni-salzburg.at/), exact | 450–2,400 | 100% |
 

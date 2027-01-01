@@ -1,0 +1,23 @@
+source f8774f6c333e1d9944b9f9466504cde257a823092df6b140875266ab43791707 load (10.3984375, 9.7509765625, 10.92626953125) process limit 900s
+cpu 10453346932783 5234268313983 6524343961228
+ppjoin,2897819,421.976,4499495
+      422.33 real      2478.02 user        12.57 sys
+          8057323520  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1218049  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+             1863904  involuntary context switches
+       5238369642079  instructions retired
+      10454394882027  cycles elapsed
+          8774933248  peak memory footprint
+
+output 607c4d6f23e3a0f0688eba4b34809d96f3fdcdc838eb0c9492f0eb63a93bff37 load (10.19580078125, 11.74365234375, 11.7138671875)
