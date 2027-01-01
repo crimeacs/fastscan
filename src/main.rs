@@ -1,5 +1,8 @@
 //! Command line of fastscan. `USAGE` lists the commands.
 
+#[cfg(feature = "music")]
+mod music;
+
 use fastscan::alike;
 use fastscan::cli::{self, OrFail, fail};
 use fastscan::clones;
@@ -32,6 +35,7 @@ fastscan finds all similar pairs among millions of items without comparing them 
 
 The first five explain their options with --help. On recordings and other signals:
 
+  fastscan music --help                  identify a clip in your music folder (music feature)
   fastscan discover IN.sac|IN.wav [OUT_DIR] [SIMILARITY] [THREADS]
                                          repeating moments in one recording, and their stacks
   fastscan studio IN.sac|IN.wav [PORT] [THREADS] [ATLAS_DIR]
@@ -312,6 +316,12 @@ fn main() {
         }
         (Some("jscpd"), _) => {
             clones::run_cli(&args[2..], true);
+        }
+        (Some("music"), _) => {
+            #[cfg(feature = "music")]
+            music::run(&args[2..]).or_fail("music");
+            #[cfg(not(feature = "music"))]
+            fail("music support is disabled. Build with cargo build --release --features music");
         }
         (Some("proteins"), _) => {
             proteins::run_cli(&args[2..]);

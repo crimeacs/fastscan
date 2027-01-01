@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fastscan Music · Local music recognition</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#201f1c;--paper:#f8f5ed;--red:#e84521;--line:#d5d1c7}
+body{margin:auto;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui;max-width:1160px;padding:0 5vw}
+header,footer,.row,.actions,.brand,.status{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{height:90px;border-bottom:1px solid var(--line)}.brand{font-size:22px;font-weight:750;letter-spacing:-1px}
+.status,.tag,footer,time{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase}
+.status:before{content:"";background:#31805b;width:9px;height:9px;border-radius:50%}
+main{min-height:calc(100svh - 170px);display:grid;align-content:center;padding:55px 0}
+.deck{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%}
+.tag{color:#af3219;letter-spacing:.12em}
+h1,h2,p{margin:0}h1{font:normal clamp(54px,6.3vw,86px)/.99 Georgia,serif;letter-spacing:-.06em;margin:18px 0;overflow-wrap:anywhere}
+p{color:#605d55;max-width:380px;font-size:18px}
+button,label{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:focus-visible,label:focus-within{outline:3px solid #246586;outline-offset:6px}
+.actions{justify-content:flex-start;margin-top:32px;gap:22px;flex-wrap:wrap;font-weight:600;font-size:15px}
+label{border:1px solid #aca79e;border-radius:30px;display:flex;align-items:center;gap:9px;padding:12px 19px;position:relative}
+input{position:absolute;width:1px;height:1px;opacity:0}
+#demo{text-decoration:underline;text-underline-offset:5px}
+label:hover,#demo:hover{color:#af3219}
+#go{width:min(100%,430px);aspect-ratio:1;justify-self:center;position:relative;border-radius:50%;display:grid;place-items:center;
+background:radial-gradient(circle,transparent 61%,#0006 64%,#141411 69%),repeating-radial-gradient(circle,#ffffff0e 0 1px,#0002 1px 3px),conic-gradient(from 20deg,#191917,#484843 12%,#191917 25%,#21211e 50%,#50504b 62%,#191917 75%,#191917);
+box-shadow:inset 0 0 0 3px #191916,0 15px 24px -12px #26211475,0 2px 3px #0004}
+#go:before,#go:after{content:"";position:absolute;border:1px solid #ffffff20;border-radius:50%;inset:11%}
+#go:after{inset:20%}
+.center{width:49%;aspect-ratio:1;background:var(--red);border-radius:50%;color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:650;font-size:clamp(15px,1.5vw,20px);box-shadow:0 0 0 6px #111;transition:transform .2s}
+#go:hover .center{transform:scale(1.04)}.center svg{width:25%;height:auto}
+.live .center{box-shadow:0 0 0 calc(8px + 36px * var(--v,0)) #ff654433}
+#say h1{font-size:clamp(42px,5vw,70px)}#say small{display:block;margin-top:15px;font:14px ui-monospace,monospace}
+#session{margin-top:50px;border-top:1px solid var(--line);padding-top:20px}
+#old{padding:0;margin:10px 0 0;list-style:none}li{padding:10px 0;overflow-wrap:anywhere}time{white-space:nowrap;color:#605d55}
+#clear{text-decoration:underline}footer{min-height:80px;border-top:1px solid var(--line);color:#68645c;font-size:11px}
+@media(max-width:740px){
+body{padding:0 6vw}header{height:68px}.brand{font-size:18px}.brand svg{width:25px}.status{font-size:10px;gap:6px}
+main{padding:32px 0;min-height:calc(100svh - 130px)}.deck{grid-template-columns:100%;gap:30px;text-align:center}
+#go{grid-row:1;width:min(70vw,34svh,300px)}h1{font-size:clamp(40px,10vw,58px);margin:12px 0}
+p{font-size:16px;margin:auto}.actions{justify-content:center;gap:17px;font-size:14px;margin-top:24px}label{padding:10px 15px}
+footer{font-size:9px;min-height:62px}#session{margin-top:28px}}
+</style></head>
+<body>
+<header><div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" stroke="#e84521" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 14v6m7-13v20m7-24v28m7-21v14m7-10v6"/></svg>Fastscan Music</div><span class="status">{{SONGS}} tracks</span></header>
+<main>
+<div class="deck">
+<div>
+<div class="tag" id="tag">Local music recognition</div>
+<div id="intro"><h1>What’s playing?</h1><p>Tap the record to listen for up to 10 seconds, or choose a clip to search your library.</p></div>
+<div id="say" role="status" aria-live="polite"></div>
+<div class="actions">
+<label><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M3 15v5h18v-5"/></svg>Choose file<input type="file" id="file" accept="audio/*,video/*"></label>
+<button id="demo" {{DEMO}}>Try sample clip</button>
+</div></div>
+<button id="go"><span class="center"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="14" y="3" width="12" height="22" rx="6"/><path d="M8 18a12 12 0 0 0 24 0M20 30v6m-6 0h12"/></svg><span id="action">Tap to listen</span></span></button>
+</div>
+<section id="session" hidden><div class="row"><h2 class="tag">Recent matches</h2><button id="clear">Clear</button></div><ul id="old"></ul></section>
+</main>
+<footer><span>Audio stays on this computer</span><span>Local library</span></footer>
+<script>
+const $=id=>document.getElementById(id),go=$('go'),idle='Local music recognition';
+const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function element(tag,value){const e=document.createElement(tag);e.textContent=value;return e}
+function show(tag,title,detail){
+  $('intro').hidden=!!title;
+  $('intro').querySelector('p').hidden=!!active;
+  $('tag').textContent=tag;
+  $('say').replaceChildren(...(title?[element('h1',title),element('p',detail)]:[]));
+}
+let active;
+function stop(){
+  const job=active;
+  active=null;
+  job?.abort();
+  go.classList.remove('live');
+  $('action').textContent='Tap to listen';
+}
+function start(tag){
+  stop();
+  active=new AbortController();
+  $('action').textContent='Cancel';
+  show(tag);
+  return active;
+}
+async function ask(job,x,rate){
+  const r=await fetch(x?'/identify?rate='+rate:'/sample',{method:'POST',body:x,signal:job.signal});
+  if(!r.ok)throw Error('Local server returned '+r.status);
+  return r.json();
+}
+function finish(job,r,source){
+  if(job!==active)return;
+  stop();
+  if(!r)return show('Search complete','No match','Try a clearer section or check that the track is in your library.');
+  show('Match found · '+source,r.title,r.artist);
+  $('say').append(element('small',clock(r.at)+' of '+clock(r.secs)+' · '+Math.round(r.ms)+' ms search'));
+  const li=element('li','');li.className='row';
+  li.append(element('span',r.title+(r.artist?' — '+r.artist:'')),element('time',clock(r.at)));
+  $('old').prepend(li);
+  if($('old').children.length>5)$('old').lastChild.remove();
+  $('session').hidden=false;
+}
+$('clear').onclick=()=>{stop();$('old').replaceChildren();$('session').hidden=true;show(idle)};
+function fail(job,title,e){
+  if(job!==active)return;
+  stop();
+  show('Try again',title,e.name==='NotAllowedError'?'Allow microphone access in your browser or choose a recording.':e.message);
+}
+$('demo').onclick=async()=>{
+  const job=start('Searching the library…');
+  try{finish(job,await ask(job),'Sample clip')}catch(e){fail(job,'Search failed',e)}
+};
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  e.target.value='';
+  const job=start('Reading your clip…');
+  let ctx;
+  try{
+    ctx=new AudioContext();
+    const b=await ctx.decodeAudioData(await f.arrayBuffer());
+    if(job!==active)return;
+    const n=Math.min(b.length,10*b.sampleRate),s=Math.floor((b.length-n)/2),x=new Float32Array(n);
+    for(let k=0;k<b.numberOfChannels;k++){
+      const d=b.getChannelData(k);
+      for(let i=0;i<n;i++)x[i]+=d[s+i]/b.numberOfChannels;
+    }
+    finish(job,await ask(job,x,b.sampleRate),'File');
+  }catch(e){fail(job,'Couldn’t search this file',e)}finally{ctx?.close()}
+};
+go.onclick=async()=>{
+  if(active){stop();show(idle);return}
+  const job=start('Waiting for microphone access…');
+  let mic,ctx,timer,url,timeout;
+  const release=()=>mic?.getTracks().forEach(t=>t.stop());
+  job.signal.onabort=()=>{
+    clearInterval(timer);clearTimeout(timeout);release();ctx?.close();
+    if(url)URL.revokeObjectURL(url);
+  };
+  try{
+    ctx=new AudioContext();
+    await ctx.resume();
+    mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    if(job!==active)return release();
+    const rate=ctx.sampleRate,x=new Float32Array(rate*10);
+    let n=0,busy=false,looked=0;
+    url=URL.createObjectURL(new Blob(["registerProcessor('tap',class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})"],{type:'text/javascript'}));
+    await ctx.audioWorklet.addModule(url);
+    if(job!==active)return;
+    const tap=new AudioWorkletNode(ctx,'tap');
+    ctx.createMediaStreamSource(mic).connect(tap);
+    tap.connect(ctx.destination); // processor emits silence
+    $('intro').querySelector('h1').textContent='Listening…';
+    job.signal.addEventListener('abort',()=>{$('intro').querySelector('h1').textContent='What’s playing?'});
+    go.classList.add('live');$('action').textContent='Stop';
+    tap.port.onmessage=({data})=>{
+      if(job!==active||n===x.length)return;
+      const chunk=data.subarray(0,x.length-n);x.set(chunk,n);n+=chunk.length;
+      go.style.setProperty('--v',Math.min(1,Math.max(...chunk)*5));
+      if(n===x.length)release();
+    };
+    timeout=setTimeout(()=>fail(job,'Microphone timed out',Error('Check your audio input and try again.')),16000);
+    timer=setInterval(async()=>{
+      const s=Math.floor(n/rate);
+      $('tag').textContent='Listening · '+s+' / 10 s';
+      if(busy||s<3||s<=looked)return;
+      looked=s;busy=true;
+      try{
+        const r=await ask(job,x.slice(0,n),rate);
+        if(r||s===10)finish(job,r,'Microphone');
+      }catch(e){fail(job,'Search failed',e)}
+      busy=false;
+    },100);
+  }catch(e){fail(job,'Microphone unavailable',e)}
+};
+window.addEventListener('pagehide',stop);
+</script></body></html>

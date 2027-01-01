@@ -33,3 +33,11 @@ opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+
+[features]
+music = ["dep:realfft", "dep:symphonia", "dep:tiny_http"]
+
+[dependencies]
+realfft = { version = "3", optional = true }
+symphonia = { version = "0.5", optional = true, default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "alac", "aiff"] }
+tiny_http = { version = "0.12", optional = true }

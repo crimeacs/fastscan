@@ -4,6 +4,9 @@
 
 ### Added
 
+- [`fastscan music`](docs/music.md) identifies a clip against a local folder. Build with `--features music`
+  for the file matcher and loopback browser interface. The GitHub binary workflow enables this feature.
+
 - `fastscan dedup` takes files larger than memory: from a gigabyte on, a file is mapped and not read, and 256 bytes are
   kept per record.
 - From a million records on, `dedup` searches for groups and not for all pairs. Two records that are in one group
