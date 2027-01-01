@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Python adds `exact_butina` for sparse, RDKit-ordered clustering at binary Tanimoto ≥ 0.8 on 2,048-bit fingerprints.
+
 ## 0.8.0 (2027-01-01)
 
 - New `fastscan exact IN.fps OUT.tsv`, Rust `fastscan::exact::pairs` and Python

@@ -9,6 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 from ._fastscan import (
     _exact_pairs,
+    _exact_butina,
     FastIndex,
     alike_bytes,
     alike_file,
@@ -100,6 +101,24 @@ def exact_pairs(fingerprints, threshold: float = 0.8, threads: int = 0):
         raise ValueError("exact_pairs supports only inclusive Jaccard 0.8")
     import numpy as np
 
+    data = _pack_fingerprints(fingerprints)
+    return np.frombuffer(_exact_pairs(data, threads), dtype=np.uint32).reshape(-1, 2)
+
+
+def exact_butina(fingerprints, *, threads: int = 0) -> Tuple[Tuple[int, ...], ...]:
+    """Cluster 2048-bit fingerprints at inclusive Tanimoto 0.8.
+
+    Accept the same inputs as exact_pairs. Return tuples of original row IDs,
+    center first, in RDKit Butina order (distance 0.2, reordering=False).
+    Empty fingerprints are singletons. Memory grows with rows and matching
+    pairs, which can be quadratic for dense neighborhoods.
+    """
+    return _exact_butina(_pack_fingerprints(fingerprints), threads)
+
+
+def _pack_fingerprints(fingerprints):
+    import numpy as np
+
     if isinstance(fingerprints, bytes):
         data = fingerprints
     elif isinstance(fingerprints, np.ndarray):
@@ -115,7 +134,7 @@ def exact_pairs(fingerprints, threshold: float = 0.8, threads: int = 0):
                 raise ValueError(f"row {i} must be a 2048-bit RDKit ExplicitBitVect")
             packed.extend(DataStructs.BitVectToBinaryText(fp))
         data = bytes(packed)
-    return np.frombuffer(_exact_pairs(data, threads), dtype=np.uint32).reshape(-1, 2)
+    return data
 
 
 def tanimoto_matrix(fps: Any, threshold: float = 0.8, threads: int = 0):
@@ -145,7 +164,7 @@ def tanimoto_matrix(fps: Any, threshold: float = 0.8, threads: int = 0):
 
 
 def butina_cluster(fps: Any, cutoff: float = 0.8, threads: int = 0) -> List[Tuple[int, ...]]:
-    """Taylor-Butina clusters of fingerprints, each with its centre first.
+    """Approximate Taylor-Butina clusters. Use exact_butina for exact RDKit order at 0.8.
 
     `cutoff` is a similarity, so it is `1 - distThresh` of RDKit's `Butina.ClusterData`.
     """
@@ -190,6 +209,7 @@ __all__ = [
     "oph_sketch",
     "scan_code_clones",
     "exact_pairs",
+    "exact_butina",
     "tanimoto_matrix",
     "butina_cluster",
 ]

@@ -28,6 +28,25 @@ The threshold is fixed at 0.8, inclusive. Empty rows never match. The output con
 unordered pair of original zero-based row indices once in ascending order, without self-pairs.
 Results are materialized in memory and can be quadratic. The maximum input size is 8,388,607 rows.
 
+### Exact Butina clustering
+
+From a source checkout, run `python -m pip install "./python[rdkit]"` in the repository root.
+The 0.8.0 PyPI wheel predates this function. Using the fingerprints above, run
+
+```python
+clusters = fastscan.exact_butina(fps, threads=6)
+print(clusters)  # ((2, 0), (1,))
+```
+
+Each tuple starts with the center, followed by the original row IDs of its unassigned
+neighbors. This matches RDKit Butina with distance 0.2 and `reordering=False`.
+Equal degrees favor the higher row ID. Empty rows form singletons.
+The same inputs as `exact_pairs` work here. Memory scales with rows and matching
+pairs, so dense neighborhoods can still be expensive.
+The older `butina_cluster` supports other cutoffs and uses approximate search.
+
+### Other similarity searches
+
 ```python
 import numpy as np
 import fastscan

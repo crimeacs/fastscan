@@ -44,6 +44,7 @@ or [check your own CSVs locally](examples/split-audit/README.md#audit-your-own-c
 | Audit molecular splits | [Run the notebook](examples/split-audit/audit.ipynb) or [get a CSV of neighbors](examples/split-audit/README.md) |
 | Find similar code in my project | `npx fastscan-clones ./src` · [CI and SARIF](#repeated-code) |
 | Check for training data in an evaluation set | [Compare JSONL files](#near-duplicates-in-datasets) |
+| Cluster fingerprints without a distance matrix | [Exact Butina in Python](#exact-butina-clustering) |
 | Find every matching pair of fingerprints at 0.8 | [Python, Rust and CLI](#exact-fingerprint-join) |
 
 ### Small text example
@@ -365,6 +366,25 @@ print(pairs.tolist())  # [[0, 2]]
 Already have fingerprints? Install `fastscan[exact]` and pass packed bytes or a NumPy
 `uint8` matrix of shape `(N, 256)`. The result is a read-only `uint32` array of shape
 `(matches, 2)`.
+
+### Exact Butina clustering
+
+From a source checkout, run `python -m pip install "./python[rdkit]"` in the repository root.
+The 0.8.0 PyPI wheel predates this function. Using the fingerprints above, run
+
+```python
+clusters = fastscan.exact_butina(fps, threads=6)
+print(clusters)  # ((2, 0), (1,))
+```
+
+Each tuple starts with the center, followed by the original row IDs of its unassigned
+neighbors. This matches RDKit Butina with distance 0.2 and `reordering=False`.
+Equal degrees favor the higher row ID. Empty rows form singletons.
+The same inputs as `exact_pairs` work here. Memory scales with rows and matching
+pairs, so dense neighborhoods can still be expensive.
+The older `butina_cluster` supports other cutoffs and uses approximate search.
+
+[Full ChEMBL 37 benchmark and RDKit checks](bench/butina/README.md)
 
 ### Rust API
 

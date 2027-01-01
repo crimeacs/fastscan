@@ -1,6 +1,7 @@
 use fastscan::{alike, clones, dedup, encode, join, par, pmdm, simd};
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::types::PyTuple;
 use std::borrow::Cow;
 use std::path::Path;
 
@@ -105,6 +106,43 @@ fn _exact_pairs<'py>(py: Python<'py>, data: &[u8], threads: usize) -> PyResult<B
         }
         Ok(())
     })
+}
+
+// RDKit Butina with fixed degrees (reordering=False). Sorted (i, j) pairs
+// append lower neighbors first, then higher ones, each in ascending order.
+#[pyfunction]
+fn _exact_butina<'py>(py: Python<'py>, data: &[u8], threads: usize) -> PyResult<Bound<'py, PyTuple>> {
+    let (neighbors, order) = py.allow_threads(|| {
+        let pairs = fastscan::exact::pairs(data, threads).map_err(PyValueError::new_err)?;
+        let mut neighbors = vec![Vec::new(); data.len() / 256];
+        for (i, j) in pairs {
+            neighbors[i as usize].push(j);
+            neighbors[j as usize].push(i);
+        }
+        let mut order: Vec<_> = (0..neighbors.len()).collect();
+        order.sort_unstable_by_key(|&i| (neighbors[i].len(), i));
+        Ok::<_, PyErr>((neighbors, order))
+    })?;
+
+    let mut seen = vec![false; neighbors.len()];
+    let mut clusters = Vec::new();
+    let mut members = Vec::new();
+    for i in order.into_iter().rev() {
+        if seen[i] {
+            continue;
+        }
+        seen[i] = true;
+        members.clear();
+        members.push(i as u32);
+        for &j in &neighbors[i] {
+            if !seen[j as usize] {
+                seen[j as usize] = true;
+                members.push(j);
+            }
+        }
+        clusters.push(PyTuple::new(py, &members)?);
+    }
+    PyTuple::new(py, clusters)
 }
 
 #[pyfunction]
@@ -244,6 +282,7 @@ fn _fastscan(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(dedup_texts, m)?)?;
     m.add_function(wrap_pyfunction!(cross_dedup_texts, m)?)?;
     m.add_function(wrap_pyfunction!(_exact_pairs, m)?)?;
+    m.add_function(wrap_pyfunction!(_exact_butina, m)?)?;
     m.add_function(wrap_pyfunction!(alike_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(cross_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(alike_file, m)?)?;
