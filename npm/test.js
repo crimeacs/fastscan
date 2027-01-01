@@ -11,6 +11,7 @@ const { programArgs } = require("./bin/fastscan.js");
 const script = path.join(__dirname, "bin", "fastscan.js");
 
 test("clones is the default command", () => {
+  assert.deepStrictEqual(programArgs(["music", "list"]), ["music", "list"]);
   assert.deepStrictEqual(programArgs([]), ["clones"]);
   assert.deepStrictEqual(programArgs(["./src", "--min-lines", "9"]), ["clones", "./src", "--min-lines", "9"]);
   assert.deepStrictEqual(programArgs(["dedup", "a.jsonl"]), ["dedup", "a.jsonl"]);

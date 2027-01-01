@@ -33,8 +33,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install 1.88 --profile minimal && rustup toolchain install stable --profile minimal --component clippy
-      - run: cargo +1.88 check --locked
-      - run: cargo +stable clippy --all-targets --locked -- -D warnings
+      - run: cargo +1.88 check --locked --features music
+      - run: cargo +stable test --locked --features music --test music
+      - run: cargo +stable clippy --features music --all-targets --locked -- -D warnings
       # The judge and the benchmark use the library too.
       - run: cargo +stable check --release --examples --manifest-path eval/Cargo.toml
       # The exact comparison that recall is measured against must work on other processors as well.

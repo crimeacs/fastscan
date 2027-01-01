@@ -4,3 +4,6 @@ target/
 video/**/*.mp4
 video/*.mp4
 video/**/*.wav
+
+# Local music catalogues contain private paths and tags.
+*.osz

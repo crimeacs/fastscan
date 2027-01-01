@@ -15,6 +15,7 @@
   <a href="#repeated-code">Code</a> ·
   <a href="#near-duplicates-in-datasets">Datasets</a> ·
   <a href="#recordings-and-molecules">Recordings and molecules</a> ·
+  <a href="#local-music-recognition">Music</a> ·
   <a href="#from-rust">Rust</a> ·
   <a href="#how-fast">Speed</a> ·
   <a href="#exact-fingerprint-join">Exact join</a> ·
@@ -84,7 +85,7 @@ pip install fastscan                                                            
 npx fastscan-clones ./src                                                             # Node, repeated code only
 ```
 
-One program without dependencies. It uses NEON on ARM and AVX2 on x86.
+The default Rust build has no external dependencies. It uses NEON on ARM and AVX2 on x86.
 
 ## Repeated code
 
@@ -210,6 +211,25 @@ fastscan vast rows.fp pairs.tsv 0.8
 ```
 
 It needs up to 190 bytes of temporary space per row at a similarity of 0.8, next to the result unless told otherwise.
+
+## Local music recognition
+
+Identify a few seconds of a recording from your own folder. Fastscan shows the track, artist and
+where the clip starts. The browser can listen through the microphone or search an audio file.
+Audio and fingerprints stay on your computer.
+
+From a checkout of this repository, build with the optional `music` feature. This command is new since 0.6.0.
+
+```sh
+cargo build --release --locked --features music
+target/release/fastscan music add ~/Music
+target/release/fastscan music what clip.wav
+target/release/fastscan music serve
+```
+
+Open [localhost:4747](http://localhost:4747) and tap the record. [Formats, catalogue management and limits](docs/music.md).
+
+<p align="center"><img src="docs/assets/music.png" width="640" alt="Fastscan Music with a record-shaped microphone button, file picker and optional sample clip"></p>
 
 ## Proteins
 
