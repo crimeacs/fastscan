@@ -50,23 +50,23 @@ three-word groups, so their similarity is 13/14 ≈ 0.93. Try changing the thres
 
 ## Install
 
-For the **[v0.6.0 release](https://github.com/crimeacs/fastscan/releases/tag/v0.6.0)** on macOS or Linux,
+For the **[v0.7.0 release](https://github.com/crimeacs/fastscan/releases/tag/v0.7.0)** on macOS or Linux,
 use the installer below. It checks the binary checksum and falls back to Cargo if the binary is unavailable.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/v0.6.0/install.sh | FASTSCAN_VERSION=v0.6.0 sh
+curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/v0.7.0/install.sh | FASTSCAN_VERSION=v0.7.0 sh
 export PATH="$HOME/.local/bin:$PATH"
 fastscan --version
 fastscan clones ./src
 ```
 
-On Windows or any platform with Rust, use `cargo install --locked --git https://github.com/crimeacs/fastscan --tag v0.6.0 fastscan-cli`.
+On Windows or any platform with Rust, use `cargo install --locked fastscan-cli --version 0.7.0`.
 To repeat the demo with an installed CLI, replace `cargo run --release --locked --` with `fastscan`.
 
 | What you need | How to get it |
 |---|---|
-| Latest source, including `dedup --groups` and `--numbers-alike` | Run `cargo install --locked --path .` in this checkout |
-| [Offline music recognition](docs/music.md) | Run `cargo install --locked --path . --features music` |
+| Latest source | Run `cargo install --locked --path .` in this checkout |
+| [Offline music recognition](docs/music.md) | Included in GitHub binaries, or run `cargo install --locked fastscan-cli --features music` |
 | [Python](python/README.md) | `python -m pip install fastscan` |
 | Code clones with Node | `npx fastscan-clones ./src` |
 | [Exact Jaccard 0.8](bench/exact80/README.md) | Build the standalone experiment with `sh bench/exact80/build.sh` |
@@ -139,7 +139,7 @@ Blocks below 50 tokens or 8 lines are not reported, unless you lower `--min-toke
 **GitHub Actions**, with the results in code scanning:
 
 ```yaml
-- uses: crimeacs/fastscan@v0.6.0
+- uses: crimeacs/fastscan@v0.7.0
   id: fastscan
   with:
     path: ./src
@@ -176,7 +176,7 @@ Omit the output entirely for a summary.
 The default score is Jaccard similarity over groups of three consecutive words. This detects copies
 and small edits. A paraphrase can express the same idea with few shared words.
 
-**Unreleased changes on `main`.** By default, each removed record must match a record that stays.
+**New in 0.7.0.** By default, each removed record must match a record that stays.
 If A matches B and B matches C but A and C differ too much, Fastscan keeps A and C.
 Use `--chain` for the v0.6.0 behavior. Records it cannot read are kept and counted.
 
@@ -238,7 +238,7 @@ Identify a few seconds of a recording from your own folder. Fastscan shows the t
 where the clip starts. The browser can listen through the microphone or search an audio file.
 Audio and fingerprints stay on your computer.
 
-From a checkout of this repository, build with the optional `music` feature. This command is new since 0.6.0.
+GitHub binaries include this command. For a local build from source, enable the `music` feature.
 
 ```sh
 cargo build --release --locked --features music
@@ -277,7 +277,7 @@ Know its limits before you use it ([measured](docs/benchmarks.md#limits-of-the-p
 ## From Rust
 
 The package is named `fastscan-cli`. Its library is imported as `fastscan`.
-From your Rust project, run `cargo add --git https://github.com/crimeacs/fastscan --tag v0.6.0 fastscan-cli`.
+From your Rust project, run `cargo add fastscan-cli@0.7.0`.
 
 ```rust
 use fastscan::{alike, encode};

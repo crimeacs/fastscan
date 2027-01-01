@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.7.0 (2027-01-01)
+
+The default deduplication rule changed. Use `--chain` to reproduce 0.6.0 grouping.
+Rust users constructing `DedupConfig` can use `..Default::default()` for the new fields.
+
 ### Added
 
 - [`fastscan music`](docs/music.md) identifies a clip against a local folder. Build with `--features music`
@@ -40,6 +45,9 @@
 - The README called all possible pairs "compared". It now gives the possible pairs and the comparisons made.
 
 ### Fixed
+
+- The npm launcher now forwards `vast`, `mars`, `mars-density`, `quant`, `quant-live` and
+  `coinbase-paper` to the CLI. Prefix a folder name with `./` if it matches a command.
 
 - `fastscan dedup --against` compared the records within each file too, and then threw those pairs away. It now compares
   only records of different files. 200,000 training records against 30,106 benchmark questions at a similarity of 0.5

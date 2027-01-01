@@ -1,0 +1,60 @@
+name: Verify published installs
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Read package version
+        run: |
+          python .github/check_versions.py
+          echo "VERSION=$(node -p 'require("./npm/package.json").version')" >> "$GITHUB_ENV"
+      - name: PyPI binary wheel
+        run: |
+          python -m pip install --only-binary=:all: "fastscan==$VERSION"
+          python - <<'PY'
+          import fastscan, json, os
+          from importlib.metadata import version
+          assert version("fastscan") == os.environ["VERSION"]
+          with open("examples/records.jsonl") as f:
+              texts = [json.loads(line)["text"] for line in f]
+          kept, pairs = fastscan.dedup_texts(texts, threshold=0.8, ngram=3)
+          assert kept == [0, 2] and len(pairs) == 1, (kept, pairs)
+          PY
+      - name: npm package and GitHub release binary
+        if: success() || failure()
+        run: |
+          npm install --prefix node-test "fastscan-clones@$VERSION"
+          node-test/node_modules/.bin/fastscan-clones --version | grep -Fx "fastscan $VERSION"
+          node-test/node_modules/.bin/fastscan-clones dedup examples/records.jsonl --output - > npm.jsonl
+          diff <(sed -n '1p;3p' examples/records.jsonl) npm.jsonl
+      - name: Unix installer
+        if: runner.os != 'Windows' && (success() || failure())
+        run: |
+          FASTSCAN_INSTALL_DIR="$PWD/cli" FASTSCAN_VERSION="v$VERSION" sh install.sh
+          cli/fastscan --version | grep -Fx "fastscan $VERSION"
+          cli/fastscan music --help
+      - name: crates.io
+        if: success() || failure()
+        run: |
+          cargo install --locked --root rust-test fastscan-cli --version "$VERSION"
+          rust-test/bin/fastscan --version | grep -Fx "fastscan $VERSION"
+          rust-test/bin/fastscan dedup examples/records.jsonl --output - > rust.jsonl
+          diff <(sed -n '1p;3p' examples/records.jsonl) rust.jsonl
