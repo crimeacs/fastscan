@@ -53,6 +53,7 @@ The first five explain their options with --help. On recordings and other signal
 
 For fingerprints in files:
 
+  fastscan exact IN.fps OUT.tsv [--threads N]  all 2048-bit pairs at Jaccard >= 0.8
   fastscan alike IN.fps OUT.tsv SIMILARITY [THREADS] [--early-stop]
                                          --early-stop: faster, may miss about 0.1% more of the pairs
   fastscan vast IN.fp OUT.tsv SIMILARITY [THREADS] [SCRATCH_DIR]
@@ -72,7 +73,7 @@ fn mars_cache() -> String {
 
 /// Names, fingerprints and bytes per fingerprint of a chemfp FPS file, whose lines have a hexadecimal
 /// number, a tab and a name.
-fn read_fps(path: &str) -> (Vec<String>, Vec<u8>, usize) {
+fn read_fps(path: &str, strict_ids: bool) -> (Vec<String>, Vec<u8>, usize) {
     let text = cli::read(path);
     if text.starts_with(&[0x1f, 0x8b]) {
         fail(format_args!("{path} is packed; unpack it first, for example with gunzip"));
@@ -97,7 +98,11 @@ fn read_fps(path: &str) -> (Vec<String>, Vec<u8>, usize) {
         }
         let digit = |byte: u8| (byte as char).to_digit(16).unwrap_or_else(|| bad("not a hexadecimal number")) as u8;
         rows.extend(hex.as_chunks::<2>().0.iter().map(|&[high, low]| digit(high) << 4 | digit(low)));
-        names.push(String::from_utf8_lossy(fields.next().unwrap_or_default()).into_owned());
+        let id = fields.next().unwrap_or_default();
+        if strict_ids && (id.is_empty() || std::str::from_utf8(id).is_err() || id.contains(&b'\r')) {
+            bad("exact requires a nonempty UTF-8 identifier after the tab");
+        }
+        names.push(String::from_utf8_lossy(id).into_owned());
     }
     (names, rows, width.max(1))
 }
@@ -131,6 +136,41 @@ fn stop_on_closed_pipe() {
 
 #[cfg(not(unix))]
 fn stop_on_closed_pipe() {}
+
+fn run_exact(args: &[String]) {
+    const HELP: &str = "usage: fastscan exact IN.fps OUT.tsv [--threads N] [--threshold 0.8]
+All nonempty 2048-bit fingerprint pairs at Jaccard >= 0.8. The output must be a new file.
+Columns without a header: zero-based row i, row j, FPS ID i, FPS ID j. Threads default to available cores.";
+    let mut args = cli::Args::new(args);
+    let mut files = Vec::new();
+    let mut threads = 0;
+    while let Some(arg) = args.take() {
+        match arg {
+            "-h" | "--help" => return println!("{HELP}"),
+            "--threads" | "-j" => threads = args.number(arg),
+            "--threshold" => {
+                if args.number::<f64>(arg) != 0.8 {
+                    fail("exact supports only inclusive Jaccard 0.8");
+                }
+            }
+            flag if flag.starts_with('-') => fail(format_args!("unknown option {flag}\n{HELP}")),
+            path => files.push(path),
+        }
+    }
+    let &[input, output] = files.as_slice() else { fail(HELP) };
+    let (ids, data, width) = read_fps(input, true);
+    if !ids.is_empty() && width != 256 {
+        fail("exact requires 2048-bit fingerprints (512 hex digits)");
+    }
+    let pairs = fastscan::exact::pairs(&data, threads).or_fail("exact search");
+    let file = std::fs::File::create_new(output).or_fail(format_args!("cannot create {output}"));
+    let mut writer = std::io::BufWriter::new(file);
+    for &(i, j) in &pairs {
+        writeln!(writer, "{i}\t{j}\t{}\t{}", ids[i as usize], ids[j as usize]).or_fail("writing pairs");
+    }
+    writer.flush().or_fail("writing pairs");
+    eprintln!("rows={} pairs={}", ids.len(), pairs.len());
+}
 
 fn main() {
     stop_on_closed_pipe();
@@ -225,10 +265,11 @@ fn main() {
                 start.elapsed().as_secs_f64()
             );
         }
+        (Some("exact"), _) => run_exact(&args[2..]),
         (Some("alike"), 5 | 6) => {
             let least = real(4);
             cli::check_part(least, "the similarity");
-            let (names, rows, width) = read_fps(&args[2]);
+            let (names, rows, width) = read_fps(&args[2], false);
             let read = start.elapsed().as_secs_f64();
             let (mut found, counts) = alike::wide(&rows, width, least, early, threads(5));
             let searched = start.elapsed().as_secs_f64();

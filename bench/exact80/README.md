@@ -1,9 +1,66 @@
 # Exact Jaccard self-join at 0.8
 
 Given a collection of 2,048-bit fingerprints, return every pair of distinct rows whose
-intersection is at least four fifths of their union. Empty rows never match. This is a
-standalone research executable. The installed Fastscan commands retain their existing
-candidate selection and support a wider range of inputs and thresholds.
+intersection is at least four fifths of their union. Empty rows never match. The [released API](../../README.md#exact-fingerprint-join)
+is available in Rust, Python and the CLI. The benchmark calls that library directly.
+
+## Reproduce ChEMBL 37
+
+From the repository root on macOS or Linux with Rust 1.88+, Python 3.9+, Git, patch,
+a POSIX shell and /usr/bin/time (GNU time on Linux), run
+
+```sh
+sh bench/exact80/reproduce.sh
+```
+
+Allow several minutes and a few GiB of RAM and free disk. The [downloader](download.py)
+uses the [EBI ChEMBL 37 archive](https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_37/chembl_37.fps.gz)
+(168 MiB). Its header specifies 2,048-bit RDKit Morgan radius 2 fingerprints generated
+with RDKit 2022.09.4. It checks the compressed SHA-256, decodes FPS records in file
+order and checks the exact row bytes. No molecule regeneration is required.
+For offline runs put that file at `target/exact80/chembl_37.fps.gz` first.
+
+The [runner](reproduce.sh) builds all methods, verifies the released result, checks every
+output pair independently and exhaustively scans 1,024 queries (seed 809271).
+It then runs a warmup and seven randomized blocks (seed 170530) at six threads and
+one thread. Every trial must match the reference SHA-256. A mismatch stops the run.
+CSV files, host metadata, audit and output digest go to `target/exact80/results`.
+Block zero is the warmup. CPU counters are unavailable outside macOS and appear as NaN.
+Run on an idle host if possible. Absolute elapsed times depend on load and core placement.
+
+The timer starts with packed input in memory and ends after sorting the final pairs.
+It includes ordering, key selection, index construction, deduplication, verification
+and restoration of duplicate IDs. File conversion, output serialization and the audit
+are outside the timer. Peak memory covers the whole process.
+
+## 0.8.0 results
+
+Apple M5 Max, 36 GiB, seven timed blocks after warmup. Median counters and seconds,
+range of times, maximum RSS. Each run returned 4,499,495 pairs.
+
+| Method | Threads | Billion cycles | Billion instructions | Seconds | Min–max | Peak GiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Released | 6 | 21.991 | 42.241 | 1.585 | 1.516–1.724 | 2.029 |
+| Ordered | 6 | 28.717 | 57.086 | 2.054 | 1.897–2.194 | 2.299 |
+| Baseline | 6 | 31.554 | 72.056 | 2.265 | 2.235–2.687 | 2.318 |
+| Local partition | 6 | 34.237 | 95.636 | 2.754 | 2.636–3.062 | 2.244 |
+| Released | 1 | 18.460 | 41.984 | 4.527 | 3.975–6.375 | 1.961 |
+| Ordered | 1 | 23.141 | 56.969 | 5.757 | 4.786–7.043 | 2.253 |
+| Baseline | 1 | 26.337 | 71.911 | 6.525 | 5.716–8.565 | 2.249 |
+
+The release used 23.4% fewer cycles and 26.0% fewer instructions than ordered on six
+threads. The median cleared 2.13 s and 1.779 s but missed the 1.50 s research target.
+Median performance-core cycle shares were 11.6% for released and 4.3% for ordered.
+Compare methods within this session. These are in-memory joins, excluding FPS parsing.
+The partition comparison is a local implementation. No ranking of external tools is implied.
+
+[Six threads](results/v0.8.0/full.csv) · [One thread](results/v0.8.0/serial.csv) ·
+[Audit](results/v0.8.0/audit.txt) · [Environment](results/v0.8.0/host.txt) ·
+[Output digest](results/v0.8.0/output.sha256)
+
+The benchmark used engine commit 76ef697. The modified counter file in the host log
+had only rustfmt formatting changes. The timed library source is unchanged.
+The older measurements below cover the pre-release variants.
 
 ## Run it
 
@@ -12,10 +69,10 @@ Run from the repository root. The reported measurements use Apple Silicon.
 Other CPUs have a scalar fallback for the eight-way distance check.
 
 ```sh
-sh bench/exact80/test.sh
+cargo test --locked --release --lib exact::
 sh bench/exact80/build.sh
 python3 bench/exact80/fps.py fingerprints.fps fingerprints.rows
-target/exact80/ordered fingerprints.rows pairs.bin
+target/exact80/released fingerprints.rows pairs.bin
 target/exact80/audit fingerprints.rows pairs.bin
 ```
 
@@ -37,7 +94,7 @@ are process cycles, retired instructions and performance-core cycles on macOS. T
 unavailable elsewhere. The audit independently checks every pair and exhaustively
 searches up to 1,024 distinct queries (seed 1738753). It can take longer than the join.
 
-## What improved
+## Earlier ordered-list experiment
 
 On ChEMBL 37, sorting the input IDs once removed 360,733,859 visits to posting lists.
 The earlier Fastscan experiment sorted long lists separately and scanned short ones
@@ -94,15 +151,22 @@ gave 1.140 s versus 1.144 s for ordered on ChEMBL, with 2.04% fewer instructions
 4. XOR folding maps each bit to one bucket. Collisions can cancel differences but
    cannot introduce them. A folded distance greater than (m+n)/9 rules out a match.
    The eight-way screen uses the looser 2m/9 limit. Hash collisions can add candidates.
-5. Count surviving encounters per pair. Reject if fewer than
-   k−(m+n−2 ceil(4(m+n)/9)) remain, then apply the integer intersection test to the
-   original rows. Each accepted pair is emitted once. The alternative small-input
-   scan uses the same size, folding and final intersection bounds without the index.
+5. A repeated encounter can be discarded only for the same packed pair. The small
+   cache compares all low bits within a bucket that fixes the high bits. Sorting and
+   deduplicating removes any residual repeats. Check the full intersection of each
+   surviving pair using the integer rule in step 1.
+6. Before indexing, a worker may group rows only after comparing all 256 bytes.
+   A cache collision can miss a grouping opportunity. That row stays in the index.
+   Group members have identical neighborhoods outside the group. Expand an accepted
+   pair into the Cartesian product of its two groups and emit each within-group pair
+   once by walking the successor chain. Groups are disjoint, so no pair is repeated.
 
+The rolling key keeps the last q positions in 11 bits per position, with a width
+prefix. Hash collisions or ties in the frequency estimate can increase work but
+cannot hide a shared window. Up to 4,096 rows the engine checks every unordered
+pair directly. The implementation packs 23-bit row IDs (8,388,607 rows maximum).
+Dense buckets or large outputs can cost quadratic time and memory.
 See [prior work](../../docs/prior-art.md#exact-self-join-at-jaccard-08).
-The implementation packs 23-bit row IDs and 32-bit shard offsets. It rejects more than
-8,388,607 rows or a shard exceeding the offset limit. Dense groups, identical rows and
-large outputs can still take quadratic space or time. Start with a subset if uncertain.
 
 ## Recheck the measurements
 
@@ -116,7 +180,7 @@ python3 bench/exact80/compare.py chembl.rows > six.csv
 python3 bench/exact80/compare.py --serial chembl.rows > one.csv
 ```
 
-The driver checks the input and every output digest. It compares the two Fastscan
+The driver checks the input and every output digest. It compares the release with two archived Fastscan
 variants using the [previous scan patch](baseline.patch). The archived rows called
 `cost-stream` and `cost-lanes` correspond to ordered and previous. The public source
 adds file and size checks and a non-NEON fallback. All five public builds (ordered and previous at one and six threads, partition at six)

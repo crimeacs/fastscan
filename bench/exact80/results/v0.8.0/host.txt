@@ -1,0 +1,16 @@
+76ef6979d80cc705bf7d06923b6996fe1b7d2983
+ M eval/src/counters.rs
+rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: aarch64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.8
+Python 3.9.6
+Darwin arm64
+machdep.cpu.brand_string: Apple M5 Max
+hw.memsize: 38654705664
+Rust flags: see bench/exact80/build.sh and Cargo.toml [profile.release]
+RUSTFLAGS=
+input and output SHA-256 checked by compare.py

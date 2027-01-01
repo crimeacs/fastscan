@@ -294,3 +294,21 @@ fn readme_quickstart() {
         assert_eq!(dir.read("records.jsonl"), records);
     }
 }
+
+#[test]
+fn exact_inclusive_and_original_ids() {
+    let dir = Folder::new("exact");
+    let row = |x: u8, name: &str| format!("{x:02x}{}\t{name}\n", "00".repeat(255));
+    dir.write("in.fps", format!("#FPS1\n{}{}{}{}", row(31, "A"), row(0, "empty"), row(15, "B"), row(31, "A")));
+    let args = ["exact", "in.fps", "out.tsv", "--threshold", "0.8", "--threads", "2"];
+    let (status, _, err) = dir.run(&args, "");
+    assert_eq!(status, 0, "{err}");
+    assert_eq!(dir.run(&args, "").0, 2);
+    assert_eq!(dir.read("out.tsv"), "0\t2\tA\tB\n0\t3\tA\tA\n2\t3\tB\tA\n");
+    assert_eq!(dir.run(&["exact", "in.fps", "bad", "--threshold", "0.7"], "").0, 2);
+    dir.write("short.fps", "0123456789abcdef\tX\n");
+    assert_eq!(dir.run(&["exact", "short.fps", "bad"], "").0, 2);
+    dir.write("missing.fps", row(31, ""));
+    assert_eq!(dir.run(&["exact", "missing.fps", "bad"], "").0, 2);
+    assert!(!dir.0.join("bad").exists());
+}

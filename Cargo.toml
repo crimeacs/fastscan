@@ -1,7 +1,7 @@
 [package]
 # On crates.io, `fastscan` is another project.
 name = "fastscan-cli"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Finds similar pairs among millions of items: repeated code, near-duplicate records, molecules and recordings"

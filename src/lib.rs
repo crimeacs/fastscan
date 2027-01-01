@@ -28,6 +28,7 @@ pub mod clones;
 pub mod dedup;
 pub mod discover;
 pub mod encode;
+pub mod exact;
 pub mod fingerprint;
 pub mod grow;
 pub mod ignore;

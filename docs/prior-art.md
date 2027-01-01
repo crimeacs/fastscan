@@ -30,7 +30,7 @@ please open an issue.
 
 ## Exact self-join at Jaccard 0.8
 
-The [research build](../bench/exact80/README.md) uses disjoint windows of sorted set bits.
+The [exact engine](../bench/exact80/README.md) uses disjoint windows of sorted set bits.
 Choosing inexpensive disjoint probes has precedents in [pivotal prefix filtering](https://dbgroup.cs.tsinghua.edu.cn/ligl/papers/sigmod2014-pivotal.pdf).
 [Partition joins](https://www.vldb.org/pvldb/vol9/p360-deng.pdf) also guarantee a shared part.
 [Length-ordered posting lists](https://www.vldb.org/pvldb/vol9/p636-mann.pdf) are established practice.

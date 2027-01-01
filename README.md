@@ -30,11 +30,10 @@ A nearest-neighbor search starts with one paper. What if you want to know **whic
 Fastscan searches the collection against itself. It uses compact fingerprints to choose pairs worth checking,
 then verifies them against all 2,048 bits. For code and text it also checks the underlying tokens or words.
 
-- **Use the [released CLI](#install)** for files, multiple similarity thresholds and large collections.
-  Candidate selection can miss matches. [Measured recall](docs/benchmarks.md) depends on the data.
-- **Use the [exact research build](#exact-fingerprint-join)** when every qualifying fingerprint pair matters
-  and the threshold is Jaccard 0.8. It found all **4,499,495** matching pairs in ChEMBL 37 in **1.389 s**
-  from fingerprints in memory on six CPU threads.
+- **[Exact search](#exact-fingerprint-join)** returns every pair of 2,048-bit fingerprints at
+  Jaccard (binary Tanimoto) ≥ 0.8. Available in Rust, Python and the CLI since 0.8.0.
+- **[Approximate search](#how-it-works)** supports other thresholds and fingerprint widths.
+  Candidate selection can miss pairs. See [measured recall](docs/benchmarks.md).
 
 ## Try it
 
@@ -50,17 +49,17 @@ three-word groups, so their similarity is 13/14 ≈ 0.93. Try changing the thres
 
 ## Install
 
-For the **[v0.7.0 release](https://github.com/crimeacs/fastscan/releases/tag/v0.7.0)** on macOS or Linux,
+For the **[v0.8.0 release](https://github.com/crimeacs/fastscan/releases/tag/v0.8.0)** on macOS or Linux,
 use the installer below. It checks the binary checksum and falls back to Cargo if the binary is unavailable.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/v0.7.0/install.sh | FASTSCAN_VERSION=v0.7.0 sh
+curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/v0.8.0/install.sh | FASTSCAN_VERSION=v0.8.0 sh
 export PATH="$HOME/.local/bin:$PATH"
 fastscan --version
 fastscan clones ./src
 ```
 
-On Windows or any platform with Rust, use `cargo install --locked fastscan-cli --version 0.7.0`.
+On Windows or any platform with Rust, use `cargo install --locked fastscan-cli --version 0.8.0`.
 To repeat the demo with an installed CLI, replace `cargo run --release --locked --` with `fastscan`.
 
 | What you need | How to get it |
@@ -69,7 +68,7 @@ To repeat the demo with an installed CLI, replace `cargo run --release --locked 
 | [Offline music recognition](docs/music.md) | Included in GitHub binaries, or run `cargo install --locked fastscan-cli --features music` |
 | [Python](python/README.md) | `python -m pip install fastscan` |
 | Code clones with Node | `npx fastscan-clones ./src` |
-| [Exact Jaccard 0.8](bench/exact80/README.md) | Build the standalone experiment with `sh bench/exact80/build.sh` |
+| [Exact Jaccard 0.8](#exact-fingerprint-join) | Built into the CLI and Rust library. For Python use `python -m pip install "fastscan[exact]"` or `"fastscan[rdkit]"` |
 
 The default Rust build has no external dependencies. Package registries can lag behind GitHub.
 Check [what changed since the release](CHANGELOG.md#unreleased) before relying on a new option.
@@ -139,7 +138,7 @@ Blocks below 50 tokens or 8 lines are not reported, unless you lower `--min-toke
 **GitHub Actions**, with the results in code scanning:
 
 ```yaml
-- uses: crimeacs/fastscan@v0.7.0
+- uses: crimeacs/fastscan@v0.8.0
   id: fastscan
   with:
     path: ./src
@@ -277,7 +276,7 @@ Know its limits before you use it ([measured](docs/benchmarks.md#limits-of-the-p
 ## From Rust
 
 The package is named `fastscan-cli`. Its library is imported as `fastscan`.
-From your Rust project, run `cargo add fastscan-cli@0.7.0`.
+From your Rust project, run `cargo add fastscan-cli@0.8.0`.
 
 ```rust
 use fastscan::{alike, encode};
@@ -318,33 +317,79 @@ later. `alike`, `vast`, `pairs` and `dedup` print them. On a busier day the mole
 
 ## Exact fingerprint join
 
-Can you find **every** similar pair without checking all 4.2 trillion combinations? For 2,048-bit fingerprints
-at Jaccard ≥ 0.8, the [research build](bench/exact80/README.md) selects several disjoint groups of set bits.
-Even at the threshold, two matching rows cannot differ enough to break every group. One must survive.
+Find every matching pair in a collection of **2,048-bit binary fingerprints**. The threshold
+is fixed at **Jaccard ≥ 0.8**, including ties. Results are sorted by original zero-based
+row number. Each pair appears once, smaller index first. Empty rows never match.
+Identical nonempty rows with different indices do match.
+
+### From the command line
+
+```sh
+fastscan exact examples/tie.fps matches.tsv --threads 6
+```
+
+[This three-row file](examples/tie.fps) has five set bits in A, none in the middle row and
+four in B. The output is one tab-separated line, `0    2    A    B`. Each FPS record needs
+512 hexadecimal digits, a tab and a nonempty UTF-8 ID. The four output fields are
+the two row indices and their two IDs. Use a fresh output path. There is no header.
+
+### From Python with RDKit
+
+```sh
+python -m pip install "fastscan[rdkit]"
+```
+
+```python
+from rdkit import Chem
+from rdkit.Chem import rdFingerprintGenerator
+import fastscan
+
+generator = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+molecules = [Chem.MolFromSmiles(s) for s in ["CCO", "CCN", "OCC"]]
+fps = [generator.GetFingerprint(mol) for mol in molecules]
+pairs = fastscan.exact_pairs(fps, threads=6)
+print(pairs.tolist())  # [[0, 2]]
+```
+
+Already have fingerprints? Install `fastscan[exact]` and pass packed bytes or a NumPy
+`uint8` matrix of shape `(N, 256)`. The result is a read-only `uint32` array of shape
+`(matches, 2)`.
+
+### Rust API
+
+```rust
+let mut data = [0u8; 3 * 256];
+data[0] = 31;
+data[512] = 15;
+assert_eq!(fastscan::exact::pairs(&data, 6).unwrap(), [(0, 2)]);
+```
+
+**Limits.** The guarantee applies to the supplied fingerprints. Different molecules can share a
+fingerprint. All three APIs materialize the result in memory. At most 8,388,607 rows are supported.
+Very dense or repetitive inputs can require quadratic work or memory. Start with a sample.
+For another threshold use `alike` or `tanimoto_matrix` if missed matches are acceptable.
+
+### Why it works
+
+Fastscan sorts rows by the number of set bits. For each larger row, it chooses inexpensive,
+disjoint windows of set bits. A matching row cannot break all those windows. The index locates
+surviving windows, and an integer test on the original fingerprints decides each pair.
 
 ![Exact join animation. A has ten set bits. B lacks two, so at least one of three disjoint keys survives. A scans earlier rows of size eight or more. Eight shared bits out of ten qualify.](docs/assets/exact-join.svg)
 
 [View the 25-second loop at full size](docs/assets/exact-join.svg) · [Read the proof](bench/exact80/README.md#why-it-is-exact)
 
-The key speedup was to sort row IDs **once** by their number of set bits. Every posting list inherits that
-order, so each query scans only earlier rows of a compatible size. On 2,897,819 ChEMBL 37 fingerprints this
-eliminated **361 million posting visits** while producing byte-identical pairs.
+The 0.8.0 engine rolls each window forward one token at a time, reuses each worker's scratch space
+and searches one representative for verified duplicates within a group. It restores all original
+pairs after verification. The [reproducible ChEMBL 37 benchmark](bench/exact80/README.md)
+checks **4,499,495 pairs from 2,897,819 fingerprints** against a pinned result.
+On an M5 Max with six threads the in-memory median was **1.585 seconds**, including
+indexing and sorted results. Compared with the previous ordered-list experiment in
+the same session, 0.8.0 used 23.4% fewer cycles and 26.0% fewer instructions.
 
-| Exact join | Billion cycles | Billion instructions | Median seconds |
-|---|---:|---:|---:|
-| Fastscan, ordered lists | **27.78** | **56.83** | **1.389** |
-| Fastscan, previous list scan | 32.09 | 72.15 | 1.599 |
-| Local partition join, factor 1.25 | 35.85 | 95.72 | 1.918 |
-
-Ordered lists used **13.5% fewer cycles and 21.2% fewer instructions** than the previous scan. Against the
-local partition join they used 22.5% fewer cycles at a small memory cost (2.27 vs 2.21 GiB peak RSS).
-
-Seven randomized blocks after warmup, six threads, Apple M5 Max. The timer includes building the index,
-checking and sorting the pairs, and removing duplicates. The input is already in memory. The 9 s CLI
-measurement above includes file I/O and uses a different search method.
-
-[Run the experiment](bench/exact80/README.md) ·
-[Wins and losses across 121 inputs](bench/exact80/results/SCORECARD.md)
+```sh
+sh bench/exact80/reproduce.sh
+```
 
 ## How it works
 

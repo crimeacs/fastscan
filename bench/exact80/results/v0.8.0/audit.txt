@@ -1,0 +1,1 @@
+rows=2897819 verified=4499495 queries=1024 directed_hits=2764 seed=809271
