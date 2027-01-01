@@ -57,3 +57,27 @@ nonempty 2,048-bit binary fingerprints and this one cutoff.
   For [PR 10071](https://github.com/rdkit/rdkit/pull/10071) base and head we include constructing
   the Python list of 12,452,545 distances and calling ClusterData. The graph runs use 668 edges.
   All paths yield 4,593 clusters. The graph runs bypass ClusterData and measure a different API.
+
+### Measurements on Apple M5 Max
+
+Python 3.12.16, macOS, pinned packages above. Seven shuffled blocks after one warmup block,
+fresh processes, one Fastscan thread. Medians and observed wall-time ranges are descriptive
+on a busy machine. Counters are process deltas from Darwin proc_pid_rusage v4 around the timed work.
+Peak RSS covers the whole process, including imports. Off macOS the counter placeholders are zero.
+Graph means Fastscan plus the Python clustering step. Stream uses RDKit plus the same clustering step.
+
+| Path | ms | Range (ms) | Peak MiB | Billion instructions | Billion cycles |
+|---|---:|---:|---:|---:|---:|
+| datamol default | 596.74 | 509.43–847.22 | 396.1 | 7.590 | 1.351 |
+| datamol graph | 98.36 | 74.41–119.21 | 215.0 | 1.099 | 0.214 |
+| datamol stream | 454.36 | 402.81–583.79 | 214.9 | 6.605 | 1.041 |
+| rdkit base | 3062.04 | 2321.19–3915.90 | 1303.2 | 40.588 | 6.757 |
+| rdkit graph | 159.00 | 125.93–183.33 | 143.6 | 1.401 | 0.364 |
+| rdkit pr | 2817.61 | 2187.17–3561.37 | 804.2 | 39.451 | 6.431 |
+| rdkit stream | 2695.07 | 2082.01–3501.71 | 135.9 | 39.292 | 5.974 |
+
+[Raw rows](results.txt) contain block (0 is warmup), dataset, method, rows, clusters,
+edge count where available, seconds, peak MiB, instructions, cycles and ordered cluster SHA-256.
+Streaming used the least memory. The PR reduced peak memory while preserving its condensed input API.
+The largest savings here come from omitting the distance matrix entirely on sparse inputs.
+These results do not establish a speedup for other cutoffs, denser data or the general RDKit API.
