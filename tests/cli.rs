@@ -277,3 +277,20 @@ fn fingerprint_lists_uneven_starts() {
     assert_eq!(rows(), 288);
     assert!(!folder.0.join("out.fp.starts").exists(), "the list of the earlier run was left");
 }
+
+#[test]
+fn readme_quickstart() {
+    let dir = Folder::new("quickstart");
+    let records = include_str!("../examples/records.jsonl");
+    dir.write("records.jsonl", records);
+    let lines: Vec<_> = records.lines().collect();
+    for (threshold, expected) in [("0.8", vec![lines[0], lines[2]]), ("0.95", lines)] {
+        let (code, out, err) = dir.run(
+            &["dedup", "records.jsonl", "--output", "-", "--threshold", threshold],
+            "",
+        );
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(out.lines().collect::<Vec<_>>(), expected);
+        assert_eq!(dir.read("records.jsonl"), records);
+    }
+}

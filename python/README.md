@@ -1,6 +1,6 @@
 # fastscan for Python
 
-Finds all similar pairs among many texts, code files or binary fingerprints.
+Finds similar pairs among many texts, code files or binary fingerprints.
 
 ```python
 import fastscan

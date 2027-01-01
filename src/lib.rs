@@ -1,4 +1,4 @@
-//! Finds all similar pairs among millions of items without comparing them all.
+//! Finds similar pairs across a collection. Candidate selection can miss matches.
 //!
 //! Items are rows of 2,048 bits. [`alike::alike`] and [`alike::alike_into`] take rows in any order,
 //! [`alike::alike_file`] scans multi-million-row sketch files out-of-core in bounded RAM,

@@ -1,4 +1,4 @@
-"""Finds all similar pairs among many texts, code files or binary fingerprints.
+"""Finds similar pairs among many texts, code files or binary fingerprints.
 
 `SemHash`, `tanimoto_matrix`, `butina_cluster` and `fastscan.compat.datasketch` follow the interfaces of other
 libraries. They compare words and bits, not meanings: unlike the original, `SemHash` uses no language model.

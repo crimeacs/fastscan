@@ -24,7 +24,7 @@ use std::io::Write;
 use std::time::Instant;
 
 const USAGE: &str = "\
-fastscan finds all similar pairs among millions of items without comparing them all.
+fastscan finds similar pairs across a collection. Candidate selection can miss matches.
 
   fastscan clones [PATH...]              repeated code, also with other names and changed lines
   fastscan jscpd [PATH...]               the same with the options of jscpd
