@@ -46,3 +46,12 @@ test("does not start itself when npm puts it on the PATH", { skip: process.platf
     fs.rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test("the launcher forwards every documented CLI command", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/main.rs"), "utf8");
+  const commands = [...source.matchAll(/^  fastscan ([a-z-]+)/gm)].map(match => match[1]);
+  assert.ok(commands.includes("vast"));
+  for (const command of commands) {
+    assert.deepStrictEqual(programArgs([command]), [command]);
+  }
+});
