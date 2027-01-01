@@ -26,9 +26,11 @@
 **Find near duplicates across a whole collection.** Fastscan finds pairs of similar code blocks, records,
 molecules or moments in a recording. Give it the collection once. You do not need a query, a trained model or a GPU.
 
-A nearest-neighbor search starts with one paper. What if you want to know **which papers in PubMed share an abstract?**
-Fastscan searches the collection against itself. It uses compact fingerprints to choose pairs worth checking,
-then verifies them against all 2,048 bits. For code and text it also checks the underlying tokens or words.
+**Using RDKit?** [Audit your training and test sets](examples/split-audit/README.md)
+for close molecular neighbors. On OGB Lipophilicity, **51 of 420** test molecules had a training
+neighbor at Tanimoto ≥ 0.8, even with the published scaffold split. RDKit confirmed all 94 pairs.
+[Run in Colab](https://colab.research.google.com/github/crimeacs/fastscan/blob/main/examples/split-audit/audit.ipynb)
+or [check your own CSVs locally](examples/split-audit/README.md#audit-your-own-csvs-locally).
 
 - **[Exact search](#exact-fingerprint-join)** returns every pair of 2,048-bit fingerprints at
   Jaccard (binary Tanimoto) ≥ 0.8. Available in Rust, Python and the CLI since 0.8.0.
@@ -36,6 +38,15 @@ then verifies them against all 2,048 bits. For code and text it also checks the 
   Candidate selection can miss pairs. See [measured recall](docs/benchmarks.md).
 
 ## Try it
+
+| I want to… | Start here |
+|---|---|
+| Audit molecular splits | [Run the notebook](examples/split-audit/audit.ipynb) or [get a CSV of neighbors](examples/split-audit/README.md) |
+| Find similar code in my project | `npx fastscan-clones ./src` · [CI and SARIF](#repeated-code) |
+| Check for training data in an evaluation set | [Compare JSONL files](#near-duplicates-in-datasets) |
+| Find every matching pair of fingerprints at 0.8 | [Python, Rust and CLI](#exact-fingerprint-join) |
+
+### Small text example
 
 From a checkout with [Rust 1.88+](https://rustup.rs/), run this on the [three sample records](examples/records.jsonl).
 It writes the kept records to your terminal and leaves the input alone.
@@ -434,7 +445,7 @@ python3 eval/clones.py target/release/fastscan   # recall for code
 eval/data.sh && eval/judge.sh .                   # recall and speed for recordings; downloads 54 MB
 ```
 
-[Contributing and reporting problems](CONTRIBUTING.md) · [Changes](CHANGELOG.md)
+[Share how you used Fastscan](https://github.com/crimeacs/fastscan/issues/new?template=field-report.yml) · [Contributing and reporting problems](CONTRIBUTING.md) · [Changes](CHANGELOG.md)
 
 ## Credits
 
