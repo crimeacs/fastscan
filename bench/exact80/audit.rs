@@ -25,7 +25,10 @@ fn main() {
         })
         .collect();
     assert!(pairs.windows(2).all(|p| p[0] < p[1]));
-    let mut seed = 1738753u64;
+    let initial = args
+        .get(3)
+        .map_or(1738753u64, |s| s.parse().expect("integer audit seed"));
+    let mut seed = initial;
     let mut picks = std::collections::BTreeSet::new();
     while picks.len() < 1024.min(rows.len()) {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
@@ -53,7 +56,7 @@ fn main() {
         },
     );
     println!(
-        "rows={} verified={} queries={} directed_hits={} seed=1738753",
+        "rows={} verified={} queries={} directed_hits={} seed={initial}",
         rows.len(),
         pairs.len(),
         hits.len(),

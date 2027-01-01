@@ -7,3 +7,8 @@ video/**/*.wav
 
 # Local music catalogues contain private paths and tags.
 *.osz
+
+# Local Python extension builds
+python/Cargo.lock
+python/**/*.so
+__pycache__/

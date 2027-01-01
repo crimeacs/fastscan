@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 from ._fastscan import (
+    _exact_pairs,
     FastIndex,
     alike_bytes,
     alike_file,
@@ -87,6 +88,36 @@ class SemHash:
 FastHash = SemHash
 
 
+def exact_pairs(fingerprints, threshold: float = 0.8, threads: int = 0):
+    """All nonempty Jaccard >= 0.8 pairs, sorted by original zero-based row.
+
+    Accept packed bytes, a uint8 NumPy matrix (N, 256), or an iterable of
+    2048-bit RDKit ExplicitBitVect objects. Return a read-only (M, 2) uint32
+    NumPy array. Each pair appears once, smaller index first. Zero threads
+    selects available cores. The output can be quadratic in the input size.
+    """
+    if threshold != 0.8:
+        raise ValueError("exact_pairs supports only inclusive Jaccard 0.8")
+    import numpy as np
+
+    if isinstance(fingerprints, bytes):
+        data = fingerprints
+    elif isinstance(fingerprints, np.ndarray):
+        if fingerprints.dtype != np.uint8 or fingerprints.ndim != 2 or fingerprints.shape[1] != 256:
+            raise ValueError("expected a packed uint8 matrix of shape (N, 256)")
+        data = fingerprints.tobytes()
+    else:
+        from rdkit import DataStructs
+
+        packed = bytearray()
+        for i, fp in enumerate(fingerprints):
+            if not isinstance(fp, DataStructs.ExplicitBitVect) or fp.GetNumBits() != 2048:
+                raise ValueError(f"row {i} must be a 2048-bit RDKit ExplicitBitVect")
+            packed.extend(DataStructs.BitVectToBinaryText(fp))
+        data = bytes(packed)
+    return np.frombuffer(_exact_pairs(data, threads), dtype=np.uint32).reshape(-1, 2)
+
+
 def tanimoto_matrix(fps: Any, threshold: float = 0.8, threads: int = 0):
     """Tanimoto similarities of at least `threshold` between the rows of a 2-D `uint8` array, without the diagonal.
 
@@ -158,6 +189,7 @@ __all__ = [
     "join_bytes",
     "oph_sketch",
     "scan_code_clones",
+    "exact_pairs",
     "tanimoto_matrix",
     "butina_cluster",
 ]

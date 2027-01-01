@@ -94,6 +94,19 @@ fn cross_dedup_texts(
     Ok(py.allow_threads(|| dedup::cross_dedup_texts(&views(&queries), &views(&corpus), threshold, ngram, verify_exact, threads)))
 }
 
+// A contiguous array avoids creating two Python integers for every match.
+#[pyfunction]
+fn _exact_pairs<'py>(py: Python<'py>, data: &[u8], threads: usize) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
+    let pairs = py.allow_threads(|| fastscan::exact::pairs(data, threads)).map_err(PyValueError::new_err)?;
+    pyo3::types::PyBytes::new_with(py, pairs.len() * 8, |buffer| {
+        for (chunk, (i, j)) in buffer.chunks_exact_mut(8).zip(pairs) {
+            chunk[..4].copy_from_slice(&i.to_ne_bytes());
+            chunk[4..].copy_from_slice(&j.to_ne_bytes());
+        }
+        Ok(())
+    })
+}
+
 #[pyfunction]
 #[pyo3(signature = (data, row_bytes=256, similarity=0.8, threads=0, early_stop=false))]
 fn alike_bytes(
@@ -230,6 +243,7 @@ fn _fastscan(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FastIndex>()?;
     m.add_function(wrap_pyfunction!(dedup_texts, m)?)?;
     m.add_function(wrap_pyfunction!(cross_dedup_texts, m)?)?;
+    m.add_function(wrap_pyfunction!(_exact_pairs, m)?)?;
     m.add_function(wrap_pyfunction!(alike_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(cross_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(alike_file, m)?)?;

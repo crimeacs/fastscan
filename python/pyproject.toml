@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "fastscan"
-version = "0.7.0"
+version = "0.8.0"
 description = "Finds similar pairs among millions of items: repeated code, near-duplicate records, molecules and recordings"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -20,6 +20,10 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Quality Assurance",
 ]
+
+[project.optional-dependencies]
+exact = ["numpy"]
+rdkit = ["numpy", "rdkit"]
 
 [project.urls]
 Repository = "https://github.com/crimeacs/fastscan"
