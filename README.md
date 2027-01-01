@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="#try-it">Try it</a> ·
   <a href="#install">Install</a> ·
   <a href="#repeated-code">Code</a> ·
   <a href="#near-duplicates-in-datasets">Datasets</a> ·
@@ -35,17 +36,43 @@ then verifies them against all 2,048 bits. For code and text it also checks the 
   and the threshold is Jaccard 0.8. It found all **4,499,495** matching pairs in ChEMBL 37 in **1.389 s**
   from fingerprints in memory on six CPU threads.
 
-The following measurements are for the released commands, including file I/O.
+## Try it
 
-| Searched | Possible pairs | Compared | Checked in full | Time | Found |
-|---|---:|---:|---:|---:|---|
-| All abstracted papers in PubMed | 421.4 trillion | 87.2 billion | 59,607 | 274 s | 507 papers with the abstract of another |
-| 2.9 million molecules in ChEMBL 37 | 4.2 trillion | 21.7 billion | 5.0 million | 9 s | 4.5 million similar pairs |
-| 21 hours of ground motion | 2.8 billion | 13.1 million | 1.1 million | 0.04 s | the earthquakes that repeat |
+From a checkout with [Rust 1.88+](https://rustup.rs/), run this on the [three sample records](examples/records.jsonl).
+It writes the kept records to your terminal and leaves the input alone.
 
-It is fast because it does **not** compare all possible pairs. "Compared" counts comparisons of short summaries of two
-items, and "checked in full" those of all 2,048 bits. On one Apple M5 Max that had other work too.
-[More measurements](#how-fast)
+```sh
+cargo run --release --locked -- dedup examples/records.jsonl --output - --threshold 0.8
+```
+
+**You should see IDs 1 and 3.** Record 2 adds one word to record 1. They share 13 of 14 distinct
+three-word groups, so their similarity is 13/14 ≈ 0.93. Try changing the threshold to `0.95` to keep all three.
+
+## Install
+
+For the **[v0.6.0 release](https://github.com/crimeacs/fastscan/releases/tag/v0.6.0)** on macOS or Linux,
+use the installer below. It checks the binary checksum and falls back to Cargo if the binary is unavailable.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/v0.6.0/install.sh | FASTSCAN_VERSION=v0.6.0 sh
+export PATH="$HOME/.local/bin:$PATH"
+fastscan --version
+fastscan clones ./src
+```
+
+On Windows or any platform with Rust, use `cargo install --locked --git https://github.com/crimeacs/fastscan --tag v0.6.0 fastscan-cli`.
+To repeat the demo with an installed CLI, replace `cargo run --release --locked --` with `fastscan`.
+
+| What you need | How to get it |
+|---|---|
+| Latest source, including `dedup --groups` and `--numbers-alike` | Run `cargo install --locked --path .` in this checkout |
+| [Offline music recognition](docs/music.md) | Run `cargo install --locked --path . --features music` |
+| [Python](python/README.md) | `python -m pip install fastscan` |
+| Code clones with Node | `npx fastscan-clones ./src` |
+| [Exact Jaccard 0.8](bench/exact80/README.md) | Build the standalone experiment with `sh bench/exact80/build.sh` |
+
+The default Rust build has no external dependencies. Package registries can lag behind GitHub.
+Check [what changed since the release](CHANGELOG.md#unreleased) before relying on a new option.
 
 ## What it has found
 
@@ -75,17 +102,6 @@ fix that one of them never got. Reading such differences led to eight pull reque
 
 **Earthquakes that repeat.** In 21 hours of ground motion from one station near the 1999 Hector Mine earthquake,
 2.8 billion possible pairs of moments, it finds the repeating ones in 0.03 seconds. [Try it](#recordings-and-molecules).
-
-## Install
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/crimeacs/fastscan/main/install.sh | sh   # macOS and Linux
-cargo install --locked fastscan-cli                                                   # any system with Rust
-pip install fastscan                                                                  # Python 3.9 or later
-npx fastscan-clones ./src                                                             # Node, repeated code only
-```
-
-The default Rust build has no external dependencies. It uses NEON on ARM and AVX2 on x86.
 
 ## Repeated code
 
@@ -154,11 +170,15 @@ fastscan dedup eval.jsonl clean-eval.jsonl --against train.jsonl --column prompt
 fastscan pmdm-lint issue_bundle.xml --format json
 ```
 
-Takes JSON Lines, or plain text with one text per line. The similarity is the share of common groups of three words,
-so it finds copies and small edits, and not the same meaning in other words. It compares the texts of every pair
-before it removes anything, and removes a record only if a record that stays is that similar: a chain of small
-changes from one page to a different one removes nothing more (`--chain` does). Records that it cannot read are kept
-as they are, and counted.
+Takes JSON Lines, or plain text with one text per line. Use `--output -` to preview the result.
+Omit the output entirely for a summary.
+
+The default score is Jaccard similarity over groups of three consecutive words. This detects copies
+and small edits. A paraphrase can express the same idea with few shared words.
+
+**Unreleased changes on `main`.** By default, each removed record must match a record that stays.
+If A matches B and B matches C but A and C differ too much, Fastscan keeps A and C.
+Use `--chain` for the v0.6.0 behavior. Records it cannot read are kept and counted.
 
 A file can be larger than memory: from a gigabyte on it is read where it lies, and 256 bytes per record are kept. From
 a million records on, `dedup` searches for groups instead of pairs, so that ten thousand copies of one page do not cost
@@ -256,9 +276,16 @@ Know its limits before you use it ([measured](docs/benchmarks.md#limits-of-the-p
 
 ## From Rust
 
+The package is named `fastscan-cli`. Its library is imported as `fastscan`.
+From your Rust project, run `cargo add --git https://github.com/crimeacs/fastscan --tag v0.6.0 fastscan-cli`.
+
 ```rust
 use fastscan::{alike, encode};
 
+let texts = [
+    "The field team packed two spare batteries and a waterproof recorder for the morning survey.",
+    "The field team packed two spare batteries and a waterproof recorder for the morning survey today.",
+];
 let rows: Vec<u8> = texts.iter().flat_map(|text| encode::oph_text(text, 3)).collect();
 for (i, j, _) in alike::alike(&rows, encode::oph_bit_threshold(0.8), 8) {
     println!("{} resembles {}", texts[i as usize], texts[j as usize]);
@@ -362,7 +389,7 @@ python3 eval/clones.py target/release/fastscan   # recall for code
 eval/data.sh && eval/judge.sh .                   # recall and speed for recordings; downloads 54 MB
 ```
 
-[Changes](CHANGELOG.md)
+[Contributing and reporting problems](CONTRIBUTING.md) · [Changes](CHANGELOG.md)
 
 ## Credits
 
